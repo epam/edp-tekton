@@ -9,7 +9,7 @@ spec:
   description: >-
     This task scans container images from remote registries for vulnerabilities using Trivy
     (client/server mode) and uploads the scan reports to DefectDojo.
-    Each image gets its own engagement under the product.
+    Each image gets its own engagement under the product, with a test of its own beside the tests of the CI branches.
   workspaces:
     - name: source
   params:
@@ -142,7 +142,7 @@ spec:
             -F "close_old_findings=true" \
             -F "push_to_jira=false" \
             -F "environment=Development" \
-            -F "test_title=Trivy Scan" \
+            -F "test_title=Trivy Scan (remote image)" \
             -F "tags=${DD_CODEBASE_TAG}" \
             -F "tags=${DD_TENANT_TAG}" \
             -F "tags=oci-image:${IMAGE_NAME}" \

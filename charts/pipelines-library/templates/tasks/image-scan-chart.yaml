@@ -9,7 +9,7 @@ spec:
   description: >-
     This task renders a Helm chart from the workspace, discovers all container images,
     scans them with Trivy and Grype, and uploads the scan reports to DefectDojo.
-    Each image gets its own engagement under the product.
+    Each image gets its own engagement under the product, and each branch its own test per scanner in it.
   workspaces:
     - name: source
   params:
@@ -22,7 +22,7 @@ spec:
       description: Name of the codebase. Used as the DefectDojo product name and in the codebase tag.
     - name: CODEBASE_BRANCH
       type: string
-      description: Git branch being scanned. Used as DefectDojo branch_tag.
+      description: Git branch being scanned. Used as DefectDojo branch_tag and in the test title.
       default: ""
     - name: COMMIT_HASH
       type: string
@@ -256,9 +256,13 @@ spec:
           exit 0
         fi
 
+        # Reimport selects the test by engagement, scan type and title: the branch in the title keeps one test per
+        # image, scanner and branch, and "(no branch)" keeps a branchless title off the bare scan type of earlier tests.
         DD_BRANCH_TAG_ARG=""
+        TEST_TITLE_SUFFIX=" (no branch)"
         if [ -n "$(params.CODEBASE_BRANCH)" ]; then
           DD_BRANCH_TAG_ARG="-F branch_tag=$(params.CODEBASE_BRANCH)"
+          TEST_TITLE_SUFFIX=" ($(params.CODEBASE_BRANCH))"
         fi
 
         UPLOADED=0
@@ -307,7 +311,7 @@ spec:
               -F "close_old_findings=true" \
               -F "push_to_jira=false" \
               -F "environment=Development" \
-              -F "test_title=${SCAN_TYPE}" \
+              -F "test_title=${SCAN_TYPE}${TEST_TITLE_SUFFIX}" \
               -F "tags=${DD_CODEBASE_TAG}" \
               -F "tags=${DD_TENANT_TAG}" \
               -F "tags=oci-image:${IMAGE_NAME}" \

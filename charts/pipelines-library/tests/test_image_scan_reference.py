@@ -217,7 +217,7 @@ class Pipeline:
     """Runs the steps of a rendered Task one after another in a shared workspace,
     with the scanners and DefectDojo replaced by stubs that record their calls."""
 
-    def __init__(self, tmp_path, task, shell):
+    def __init__(self, tmp_path, task, shell, **params):
         self.task = task
         self.shell = shell
         self.namespace = NAMESPACE
@@ -226,13 +226,14 @@ class Pipeline:
             "CODEBASE_NAME": CODEBASE,
             "CODEBASE_BRANCH": "master",
             "COMMIT_HASH": COMMIT,
+            **params,
         }
         self.params.update(
             {name: value for name, value in given.items() if name in self.params}
         )
         self.root = tmp_path
         self.workdir = tmp_path / "source"
-        self.workdir.mkdir()
+        self.workdir.mkdir(parents=True)
         self.bin = tmp_path / "bin"
         self.bin.mkdir()
         self.calls_file = tmp_path / "calls.jsonl"
@@ -366,14 +367,71 @@ def test_upload_sends_the_normalized_engagement_and_version(
 
     uploads = pipeline.uploads()
     assert len(uploads) == pipeline.scans_per_image
+    suffix = " (master)" if pipeline.is_chart else " (remote image)"
     for upload in uploads:
         assert upload["engagement_name"] == [engagement]
         assert upload["product_name"] == [CODEBASE]
-        assert upload["test_title"] == upload["scan_type"]
+        assert upload["test_title"] == [upload["scan_type"][0] + suffix]
         if version is None:
             assert "version" not in upload
         else:
             assert upload["version"] == [version]
+
+
+def reimport_key(upload):
+    """DefectDojo reimport selects the target test by engagement, scan type and title."""
+    return upload["engagement_name"][0], upload["scan_type"][0], upload["test_title"][0]
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_chart_scans_of_two_branches_write_two_tests(tasks, tmp_path, shell):
+    titles = {}
+    for branch in ("master", "feature/login"):
+        pipeline = Pipeline(
+            tmp_path / branch, tasks["image-scan-chart"], shell, CODEBASE_BRANCH=branch
+        )
+        pipeline.scan(["reg.example.com/shop/app:2.4.1"])
+        uploads = pipeline.uploads()
+        assert all(upload["branch_tag"] == [branch] for upload in uploads)
+        titles[branch] = sorted(upload["test_title"][0] for upload in uploads)
+
+    assert titles == {
+        "master": ["Anchore Grype (master)", "Trivy Scan (master)"],
+        "feature/login": [
+            "Anchore Grype (feature/login)",
+            "Trivy Scan (feature/login)",
+        ],
+    }
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_branchless_chart_scan_avoids_the_bare_scan_type_title(tasks, tmp_path, shell):
+    pipeline = Pipeline(tmp_path, tasks["image-scan-chart"], shell, CODEBASE_BRANCH="")
+
+    pipeline.scan(["reg.example.com/shop/app:2.4.1"])
+
+    uploads = pipeline.uploads()
+    assert sorted(upload["test_title"][0] for upload in uploads) == [
+        "Anchore Grype (no branch)",
+        "Trivy Scan (no branch)",
+    ]
+    assert all("branch_tag" not in upload for upload in uploads)
+
+
+@pytest.mark.parametrize("shell", SHELLS)
+def test_remote_scan_never_reimports_into_a_ci_test(tasks, tmp_path, shell):
+    chart = Pipeline(
+        tmp_path / "chart", tasks["image-scan-chart"], shell, CODEBASE_BRANCH="remote"
+    )
+    remote = Pipeline(tmp_path / "remote", tasks["image-scan-remote"], shell)
+    for pipeline in (chart, remote):
+        pipeline.scan(["reg.example.com/shop/app:2.4.1"])
+
+    remote_keys = {reimport_key(upload) for upload in remote.uploads()}
+    assert remote_keys == {
+        ("image:reg.example.com/shop/app", "Trivy Scan", "Trivy Scan (remote image)")
+    }
+    assert remote_keys.isdisjoint(reimport_key(upload) for upload in chart.uploads())
 
 
 @pytest.mark.parametrize(

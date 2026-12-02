@@ -64,7 +64,7 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 
 | Repository | Name | Version |
 |------------|------|---------|
-| @epamedp | krci-cache | 0.5.0 |
+| @epamedp | krci-cache | 0.6.0 |
 | file://../common-library | edp-tekton-common-library | 0.3.23 |
 
 ## Values

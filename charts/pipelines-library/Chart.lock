@@ -4,6 +4,6 @@ dependencies:
   version: 0.3.23
 - name: krci-cache
   repository: https://epam.github.io/edp-helm-charts/stable
-  version: 0.5.0
-digest: sha256:9cf26c46f7ccbb2320a0d2fd8a1d93c1c7be75ded4174b89bfdead13d257c3f4
-generated: "2026-11-17T10:56:07.126493+02:00"
+  version: 0.6.0
+digest: sha256:f2509450ee7a95ad50889f35cbb63bcd82fabdb61677f44a477edffccf11a1c8
+generated: "2026-12-02T16:52:53.129271+02:00"

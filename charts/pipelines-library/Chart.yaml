@@ -41,6 +41,6 @@ dependencies:
     version: 0.3.23
     repository: "file://../common-library"
   - name: krci-cache
-    version: 0.5.0
+    version: 0.6.0
     repository: "@epamedp"
     condition: krci-cache.enabled

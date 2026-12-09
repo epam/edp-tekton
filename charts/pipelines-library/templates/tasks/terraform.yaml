@@ -28,7 +28,7 @@ spec:
       description: The tfenv image.
     - name: TFENV_TERRAFORM_VERSION
       type: string
-      default: "latest"
+      default: "1.5.7"
       description: Terraform version
   steps:
     - name: terraform

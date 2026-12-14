@@ -136,6 +136,7 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 | pipelines.deployableResources.deploy | bool | `true` | This flag control the installation of the Deploy pipelines. |
 | pipelines.deployableResources.java.java25SkipSonar | bool | `true` | This parameter disables the Sonar check for Java 25, as it is not currently supported. Ref: https://docs.sonarsource.com/sonarqube-community-build/analyzing-source-code/languages/java#suoported-versions |
 | pipelines.deployableResources.tasks | bool | `true` | This flag control the installation of the tasks. |
+| pipelines.image.cdxgen | string | `"ghcr.io/cyclonedx/cdxgen:v11.1.10@sha256:f600e2a51c8bf1f50cca8c8dd89e838daca62e2b94b7c6caf14595451f247e7c"` | CycloneDX cdxgen image used by the security and cdxgen tasks. It is large and hosted on ghcr.io, so it does not follow `pipelines.image.registry`. Override it to pull from a private mirror (for example ECR), keeping the same tag. |
 | pipelines.image.nodejsTag | string | `"24.22.3-alpine3.24"` | Node.js image tag used across all npm/pnpm pipelines and tasks |
 | pipelines.image.registry | string | `"docker.io"` | Registry for tekton pipelines images. Default: docker.io |
 | pipelines.imagePullSecrets | list | `[]` | List of image pull secrets used by the Tekton ServiceAccount for pulling images from private registries. Example: imagePullSecrets:   - name: regcred |

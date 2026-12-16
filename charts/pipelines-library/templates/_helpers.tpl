@@ -143,9 +143,6 @@ Node.js image (registry + tag) for all npm/pnpm pipelines and tasks
 {{- define "edp-tekton.resourceMapping.go" -}}
 {{- $go := list -}}
 {{- with .Values.pipelines.deployableResources.go -}}
-  {{- if .beego }}
-    {{- $go = append $go "beego" }}
-  {{- end }}
   {{- if .gin }}
     {{- $go = append $go "gin" }}
   {{- end }}

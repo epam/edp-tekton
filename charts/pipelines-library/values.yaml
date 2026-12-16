@@ -54,7 +54,6 @@ pipelines:
     gitops: true
     groovy: true
     go:
-      beego: true
       gin: true
       operatorsdk: true
     helm: true

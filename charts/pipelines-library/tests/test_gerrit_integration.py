@@ -89,7 +89,7 @@ global:
     r = helm_template(config)
 
     gerrit_port_param = {'name': 'GERRIT_PORT', 'value': '777'}
-    assert gerrit_port_param in r["pipeline"]["gerrit-go-beego-app-build-default"]["spec"]["tasks"][1]["params"]
+    assert gerrit_port_param in r["pipeline"]["gerrit-go-gin-app-build-default"]["spec"]["tasks"][1]["params"]
     assert gerrit_port_param in r["pipeline"]["gerrit-maven-java21-app-build-default"]["spec"]["tasks"][1]["params"]
     assert gerrit_port_param in r["pipeline"]["gerrit-gradle-java21-app-review"]["spec"]["finally"][1]["params"]
 

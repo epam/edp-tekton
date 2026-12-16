@@ -1,5 +1,5 @@
 {{ if has "gitlab" .Values.global.gitProviders }}
-{{ if or ( .Values.pipelines.deployableResources.go.beego ) ( .Values.pipelines.deployableResources.go.gin ) ( .Values.pipelines.deployableResources.go.operatorsdk )}}
+{{ if or ( .Values.pipelines.deployableResources.go.gin ) ( .Values.pipelines.deployableResources.go.operatorsdk )}}
 {{- $registry := include "edp-tekton.registry" . -}}
 {{- $raw := include "edp-tekton.resourceMapping.go" . | trimAll "[]" -}}
 {{- $resources := $raw | split " " -}}

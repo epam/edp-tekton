@@ -100,7 +100,6 @@ spec:
         - name: source
           workspace: shared-workspace
 
-{{- include "java-maven-get-module" . | nindent 4 }}
 
 
 {{- include "java-maven-build-common" (dict "framework" $framework "java25SkipSonar" $.Values.pipelines.deployableResources.java.java25SkipSonar) | nindent 4 }}

@@ -290,31 +290,14 @@
       workspace: shared-workspace
 {{- end -}}
 
-{{- define "java-maven-get-module" -}}
-- name: get-maven-module
-  taskRef:
-    kind: Task
-    name: get-maven-module
-  runAfter:
-    - init-values
-  workspaces:
-    - name: source
-      workspace: shared-workspace
-      subPath: source
-{{- end -}}
-
 {{- define "dockerbuild-verify-maven" -}}
 - name: dockerbuild-verify
   taskRef:
     kind: Task
     name: dockerbuild-verify-{{ .Values.tekton.containerBuildTool }}
   runAfter:
-    - get-maven-module
     - build
     - dockerfile-lint
-  params:
-    - name: context
-      value: "$(tasks.get-maven-module.results.DEPLOYABLE_MODULE_DIR)"
   workspaces:
     - name: source
       workspace: shared-workspace
@@ -327,7 +310,6 @@
     kind: Task
     name: {{ .Values.tekton.containerBuildTool }}
   runAfter:
-    - get-maven-module
     - push
     - build
   params:
@@ -337,8 +319,6 @@
       value: "$(tasks.get-version.results.IS_TAG)"
     - name: image-tar
       value: "$(params.CODEBASE_NAME)_$(tasks.get-version.results.IS_TAG)"
-    - name: context
-      value: "$(tasks.get-maven-module.results.DEPLOYABLE_MODULE_DIR)"
   workspaces:
     - name: source
       workspace: shared-workspace
@@ -351,7 +331,6 @@
     kind: Task
     name: rpm-build
   runAfter:
-    - get-maven-module
     - push
     - build
   params:
@@ -378,7 +357,6 @@
     kind: Task
     name: rpm-build
   runAfter:
-    - get-maven-module
     - push
     - build
   params:
@@ -407,7 +385,6 @@
     kind: Task
     name: rpm-build
   runAfter:
-    - get-maven-module
     - build
   params:
     - name: suffix

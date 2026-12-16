@@ -52,7 +52,6 @@ pipelines:
       dotnet6.0: false
     docker: true
     gitops: true
-    groovy: true
     go:
       gin: true
       operatorsdk: true

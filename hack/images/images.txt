@@ -15,7 +15,7 @@ docker.io/epamedp/kubectl:0.1.2
 docker.io/epamedp/tekton-ansible:0.1.1
 docker.io/epamedp/tekton-autotest:0.1.8
 docker.io/epamedp/tekton-cd-pipeline:0.1.5
-docker.io/epamedp/tekton-dotnet:6.0.4
+docker.io/epamedp/tekton-dotnet:6.0.5
 docker.io/epamedp/tekton-openssh-client:0.1.5
 docker.io/epamedp/tekton-pre-commit:0.1.7
 docker.io/epamedp/tekton-python-make:0.1.7
@@ -44,7 +44,7 @@ gcr.io/go-containerregistry/crane/debug:c195f151efe3369874c72662cd69ad43ee485128
 gcr.io/kaniko-project/executor:v1.24.0-debug
 ghcr.io/cyclonedx/cdxgen:v11.1.10@sha256:f600e2a51c8bf1f50cca8c8dd89e838daca62e2b94b7c6caf14595451f247e7c
 ghcr.io/tektoncd/github.com/tektoncd/pipeline/cmd/git-init:v0.29.0
-mcr.microsoft.com/dotnet/sdk:3.1.423-alpine3.16
+mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.24
 quay.io/helmpack/chart-testing:v3.15.0
 registry.access.redhat.com/ubi8/python-312@sha256:2ac5116117efc24673ab482d020398e38b726bcf434983f69968ca805d9f0638
 registry.access.redhat.com/ubi8/ubi-minimal:8.10

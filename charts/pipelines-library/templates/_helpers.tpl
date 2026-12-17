@@ -219,11 +219,8 @@ Node.js image (registry + tag) for all npm/pnpm pipelines and tasks
 {{- $registry := .Values.pipelines.image.registry -}}
 {{- $csVersions := dict -}}
 {{- with .Values.pipelines.deployableResources.cs -}}
-  {{- if (index . "dotnet3.1" )}}
-    {{- $csVersions = set $csVersions "dotnet-3.1" "mcr.microsoft.com/dotnet/sdk:3.1.423-alpine3.16"  }}
-  {{- end }}
-  {{- if (index . "dotnet6.0" ) }}
-    {{- $csVersions = set $csVersions "dotnet-6.0" "mcr.microsoft.com/dotnet/sdk:6.0.407-alpine3.17"  }}
+  {{- if (index . "dotnet10.0" ) }}
+    {{- $csVersions = set $csVersions "dotnet-10.0" "mcr.microsoft.com/dotnet/sdk:10.0.405-alpine3.24"  }}
   {{- end }}
 {{- end }}
 {{- $csVersions | toYaml -}}

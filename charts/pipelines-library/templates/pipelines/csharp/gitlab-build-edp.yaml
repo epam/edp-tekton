@@ -1,5 +1,5 @@
 {{ if has "gitlab" .Values.global.gitProviders }}
-{{ if or ( index .Values.pipelines.deployableResources.cs "dotnet3.1" ) ( index .Values.pipelines.deployableResources.cs "dotnet6.0" ) }}
+{{ if index .Values.pipelines.deployableResources.cs "dotnet10.0" }}
 {{- $raw := include "edp-tekton.resourceMapping.cs" . | fromYaml -}}
 {{- range $framework, $image:= $raw }}
 apiVersion: tekton.dev/v1
@@ -23,7 +23,7 @@ spec:
       type: string
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/epmd-edp/csharp-dotnet-{{ $framework }}"
+      default: "https://github.com/KubeRocketCI/tmpl-csharp-dotnet-{{ $framework }}"
       description: git url to clone
       type: string
     - name: git-source-revision
@@ -96,7 +96,7 @@ spec:
         - name: source
           workspace: shared-workspace
 
-{{- include "dotnet-6-0-build-common" . | nindent 4 }}
+{{- include "dotnet-10-0-build-common" . | nindent 4 }}
 
     - name: dotnet-publish
       taskRef:

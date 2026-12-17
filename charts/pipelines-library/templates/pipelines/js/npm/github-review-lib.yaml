@@ -20,7 +20,7 @@ spec:
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/epmd-edp/javascript-npm-{{ $framework }}"
+      default: "https://github.com/KubeRocketCI/tmpl-javascript-npm-{{ $framework }}"
       description: git url to clone
       type: string
     - name: git-source-revision

@@ -16,7 +16,7 @@ spec:
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/epmd-edp/hcl-terraform-terraform"
+      default: "https://github.com/KubeRocketCI/tmpl-hcl-terraform-terraform"
       description: git url to clone
       type: string
     - name: git-source-revision

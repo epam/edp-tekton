@@ -20,7 +20,7 @@ spec:
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/epmd-edp/container-kaniko-docker"
+      default: "https://github.com/KubeRocketCI/tmpl-container-kaniko-docker"
       description: git url to clone
       type: string
     - name: git-source-revision

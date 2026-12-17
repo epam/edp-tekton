@@ -18,7 +18,7 @@ spec:
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/epmd-edp/c-make-none"
+      default: "https://github.com/KubeRocketCI/tmpl-c-cmake-none"
       description: git url to clone
       type: string
     - name: git-source-revision

@@ -28,6 +28,8 @@ pipelines:
   image:
     # -- Registry for tekton pipelines images. Default: docker.io
     registry: "docker.io"
+    # -- CycloneDX cdxgen image used by the security and cdxgen tasks. It is large and hosted on ghcr.io, so it does not follow `pipelines.image.registry`. Override it to pull from a private mirror (for example ECR), keeping the same tag.
+    cdxgen: "ghcr.io/cyclonedx/cdxgen:v11.1.10@sha256:f600e2a51c8bf1f50cca8c8dd89e838daca62e2b94b7c6caf14595451f247e7c"
     # -- Node.js image tag used across all npm/pnpm pipelines and tasks
     nodejsTag: "24.22.3-alpine3.24"
 

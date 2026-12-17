@@ -6,6 +6,43 @@
 - Update current development version
 
 
+<a name="v0.30.0"></a>
+## [v0.30.0] - 2026-12-17
+### Features
+
+- Use .NET 10.0 in the C# pipelines
+- Support SonarCloud in the sonarqube-* tasks
+- Tag CI DefectDojo uploads with codebase, tenant and image
+- Use krci-cache chart from the krci-cache repo
+
+### Bug Fixes
+
+- Default the Gerrit OPA review pipeline to rego-opa
+- Pin default Terraform version instead of latest
+- Keep one DefectDojo image test per branch
+- Retry signature and Rekor lookups in the release workflow
+- remove --no-cache-dir from Python pipelines to enable pip cache
+- Normalize the image name and version of CI image scans
+- align image list and duplicate image versions
+- Bump golang.org/x/net to v0.62.0
+- report webhook processing failures in interceptor logs
+
+### Routine
+
+- Update krci-cache version
+- Point the default git sources to KubeRocketCI templates
+- Remove the Groovy pipeline library pipelines
+- Remove Maven multi-module support
+- Remove Java 8 from the Tekton pipelines
+- Remove the Beego Go framework
+- Remove Java 11 from the Tekton pipelines
+- Update krci-cache version
+- bump tekton-dotnet image to 6.0.4
+- Cache CI tools by version
+- bump third-party Tekton task images to patched versions
+- Update current development version
+
+
 <a name="v0.29.0"></a>
 ## [v0.29.0] - 2026-11-07
 ### Bug Fixes
@@ -1023,7 +1060,8 @@ to CD Pipeline
 <a name="v0.6.0"></a>
 ## [v0.6.0] - 2023-08-18
 
-[Unreleased]: https://github.com/epam/edp-tekton/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/epam/edp-tekton/compare/v0.30.0...HEAD
+[v0.30.0]: https://github.com/epam/edp-tekton/compare/v0.29.0...v0.30.0
 [v0.29.0]: https://github.com/epam/edp-tekton/compare/v0.28.0...v0.29.0
 [v0.28.0]: https://github.com/epam/edp-tekton/compare/v0.27.0...v0.28.0
 [v0.27.0]: https://github.com/epam/edp-tekton/compare/v0.26.0...v0.27.0

@@ -24,6 +24,8 @@ docker.io/epamedp/tekton-tfenv:0.1.4
 docker.io/golang:1.27-trixie
 docker.io/gradle:7.6.5-jdk17
 docker.io/gradle:8.11-jdk21
+docker.io/gradle:9.2.1-jdk17
+docker.io/gradle:9.2.1-jdk21
 docker.io/gradle:9.2.1-jdk25
 docker.io/hadolint/hadolint:v2.12.0-alpine@sha256:3c206a451cec6d486367e758645269fd7d696c5ccb6ff59d8b03b0e45268a199
 docker.io/jnorwood/helm-docs:v1.14.2

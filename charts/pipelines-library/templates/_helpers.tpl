@@ -109,10 +109,10 @@ Node.js image (registry + tag) for all npm/pnpm pipelines and tasks
 {{- $gradleVersions := dict -}}
 {{- with .Values.pipelines.deployableResources.java -}}
   {{- if .java17 }}
-    {{- $gradleVersions = set $gradleVersions "java17" (printf "%s/gradle:7.6.5-jdk17" $registry)  }}
+    {{- $gradleVersions = set $gradleVersions "java17" (printf "%s/gradle:9.2.1-jdk17" $registry)  }}
   {{- end }}
   {{- if .java21 }}
-    {{- $gradleVersions = set $gradleVersions "java21" (printf "%s/gradle:8.11-jdk21" $registry)  }}
+    {{- $gradleVersions = set $gradleVersions "java21" (printf "%s/gradle:9.2.1-jdk21" $registry)  }}
   {{- end }}
   {{- if .java25 }}
     {{- $gradleVersions = set $gradleVersions "java25" (printf "%s/gradle:9.2.1-jdk25" $registry)  }}
@@ -126,10 +126,10 @@ Node.js image (registry + tag) for all npm/pnpm pipelines and tasks
 {{- $sonarVersions := dict -}}
 {{- with .Values.pipelines.deployableResources.java -}}
   {{- if .java17 }}
-    {{- $sonarVersions = set $sonarVersions "java17" (printf "%s/gradle:7.6.5-jdk17" $registry) }}
+    {{- $sonarVersions = set $sonarVersions "java17" (printf "%s/gradle:9.2.1-jdk17" $registry) }}
   {{- end }}
   {{- if .java21 }}
-    {{- $sonarVersions = set $sonarVersions "java21" (printf "%s/gradle:8.11-jdk21" $registry) }}
+    {{- $sonarVersions = set $sonarVersions "java21" (printf "%s/gradle:9.2.1-jdk21" $registry) }}
   {{- end }}
   {{- if .java25 }}
     {{- $sonarVersions = set $sonarVersions "java25" (printf "%s/gradle:9.2.1-jdk25" $registry) }}

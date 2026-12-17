@@ -9,15 +9,14 @@ global:
 pipelines:
   deployableResources:
     cs:
-      dotnet3.1: true
-      dotnet6.0: true
+      dotnet10.0: true
     """
 
     ht = helm_template(config)
 
     buildtool = "dotnet"
 
-    for framework in ['dotnet-3.1', 'dotnet-6.0']:
+    for framework in ['dotnet-10.0']:
         for cbtype in ['app', 'lib']:
 
             review = f"gerrit-{buildtool}-{framework}-{cbtype}-review"
@@ -110,15 +109,14 @@ global:
 pipelines:
   deployableResources:
     cs:
-      dotnet3.1: true
-      dotnet6.0: true
+      dotnet10.0: true
     """
 
     ht = helm_template(config)
 
     buildtool = "dotnet"
 
-    for framework in ['dotnet-3.1', 'dotnet-6.0']:
+    for framework in ['dotnet-10.0']:
         for cbtype in ['app', 'lib']:
 
             review = f"gitlab-{buildtool}-{framework}-{cbtype}-review"
@@ -212,15 +210,14 @@ global:
 pipelines:
   deployableResources:
     cs:
-      dotnet3.1: true
-      dotnet6.0: true
+      dotnet10.0: true
     """
 
     ht = helm_template(config)
 
     buildtool = "dotnet"
 
-    for framework in ['dotnet-3.1', 'dotnet-6.0']:
+    for framework in ['dotnet-10.0']:
         for cbtype in ['app', 'lib']:
 
             review = f"github-{buildtool}-{framework}-{cbtype}-review"
@@ -313,15 +310,14 @@ global:
 pipelines:
   deployableResources:
     cs:
-      dotnet3.1: true
-      dotnet6.0: true
+      dotnet10.0: true
     """
 
     ht = helm_template(config)
 
     buildtool = "dotnet"
 
-    for framework in ['dotnet-3.1', 'dotnet-6.0']:
+    for framework in ['dotnet-10.0']:
         for cbtype in ['app', 'lib']:
 
             review = f"bitbucket-{buildtool}-{framework}-{cbtype}-review"

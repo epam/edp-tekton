@@ -28,7 +28,7 @@ spec:
       default: ""
       type: string
     - name: CODEBASE_NAME
-      default: 'groovy-pipeline'
+      default: 'rego-opa'
       description: "Project name"
       type: string
     - name: image

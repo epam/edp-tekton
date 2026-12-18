@@ -37,7 +37,7 @@ spec:
       default: ""
       type: string
     - name: image
-      default: '{{ include "edp-tekton.registry" . }}/antora/antora:3.1.4'
+      default: '{{ include "edp-tekton.registry" . }}/antora/antora:3.2.3'
       description: "npm image version"
       type: string
     - name: gitfullrepositoryname

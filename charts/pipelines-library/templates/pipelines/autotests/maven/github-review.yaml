@@ -95,7 +95,7 @@ spec:
           workspace: shared-workspace
     {{- end }}
 
-{{ include "github-review-vote" $ | nindent 2 }}
+{{ include "github-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 ---
 {{ end }}
 {{ end }}

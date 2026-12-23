@@ -16,7 +16,9 @@ HELPERS = [
     "gerrit-review-start",
     "gerrit-review-vote",
     "github-build-start",
+    "github-build-vote",
     "github-review-start",
+    "github-review-vote",
     "gitlab-build-start",
     "gitlab-review-start",
     "helm-library-review-common",
@@ -32,7 +34,7 @@ def bound_workspaces(node):
         return [name for item in node for name in bound_workspaces(item)]
     if not isinstance(node, dict):
         return []
-    if node.get("name") == "ssh-directory" and "workspace" in node:
+    if node.get("name") in ("ssh-directory", "git-creds") and "workspace" in node:
         return [node["workspace"]]
     return bound_workspaces(list(node.values()))
 

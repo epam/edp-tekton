@@ -71,14 +71,15 @@ spec:
           value: "Review Pipeline"
         - name: AUTH_TYPE
           value: Token
-        - name: GITHUB_TOKEN_SECRET_NAME
-          value: ci-github
-        - name: GITHUB_TOKEN_SECRET_KEY
-          value: token
+        - name: GIT_SOURCE_URL
+          value: $(params.git-source-url)
         - name: SHA
           value: $(params.gitsha)
         - name: TARGET_URL
           value: $(params.pipelineUrl)
+      workspaces:
+        - name: git-creds
+          workspace: git-creds
 
     - name: fetch-repository
       taskRef:
@@ -151,7 +152,7 @@ spec:
 
 {{- include "save-cache" $ | nindent 4 }}
 
-{{ include "github-review-vote" $ | nindent 2 }}
+{{ include "github-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 ---
 {{ end }}

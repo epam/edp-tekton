@@ -15,7 +15,7 @@ spec:
 
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
 
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
@@ -48,7 +48,7 @@ spec:
 
   tasks:
 
-{{- include "gerrit-build-start" . | nindent 4 }}
+{{- include "gerrit-build-start" (dict "Values" .Values "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -98,7 +98,7 @@ spec:
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
 
 {{ end }}

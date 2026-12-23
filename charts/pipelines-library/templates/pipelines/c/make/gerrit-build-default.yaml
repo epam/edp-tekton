@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building C/C++ application with Make (default version)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -48,7 +48,7 @@ spec:
 
   tasks:
 
-{{- include "gerrit-build-start" $ | nindent 4 }}
+{{- include "gerrit-build-start" (dict "Values" $.Values "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -65,7 +65,7 @@ spec:
 
 {{- include "build-pipeline-c-image-build-push-common" $ | nindent 4 }}
 
-{{ include "build-pipeline-end" . | nindent 4 }}
+{{ include "build-pipeline-end" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 
 ---

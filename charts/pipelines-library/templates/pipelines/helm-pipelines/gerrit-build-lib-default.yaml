@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building Helm-pipelines library (default versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -61,7 +61,7 @@ spec:
         - name: output
           workspace: shared-workspace
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: gerrit-notify
       taskRef:
@@ -77,7 +77,7 @@ spec:
           value: '0'
       workspaces:
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: get-version
       taskRef:
@@ -155,7 +155,7 @@ spec:
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
 
 {{ end }}

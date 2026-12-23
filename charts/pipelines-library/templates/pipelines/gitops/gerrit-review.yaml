@@ -12,7 +12,7 @@ spec:
   description: The Review pipeline for linting and validating manifests in the GitOps system repository
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -42,7 +42,7 @@ spec:
       type: string
   tasks:
 
-{{- include "gerrit-review-start" $ | nindent 4 }}
+{{- include "gerrit-review-start" (dict "Values" $.Values "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: yaml-lint
       runAfter:
@@ -55,7 +55,7 @@ spec:
           subPath: source
           workspace: shared-workspace
 
-{{ include "gerrit-review-vote" . | nindent 2 }}
+{{ include "gerrit-review-vote" (dict "Values" .Values "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 {{- end }}
 {{- end }}

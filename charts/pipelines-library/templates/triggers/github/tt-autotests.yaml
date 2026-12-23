@@ -6,6 +6,9 @@ metadata:
     {{- include "edp-tekton.labels" $ | nindent 4 }}
   name: github-run-autotests
 spec:
+  params:
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds
   resourcetemplates:
     - apiVersion: tekton.dev/v1
       kind: PipelineRun
@@ -44,5 +47,5 @@ spec:
                     storage: {{ .Values.tekton.workspaceSize }}
           - name: git-creds
             secret:
-              secretName: ci-github
+              secretName: $(tt.params.gitSecretName)
 {{- end }}

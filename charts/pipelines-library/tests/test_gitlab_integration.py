@@ -72,8 +72,7 @@ global:
 
     # Check if the interceptors are correctly set
     assert "gitlab" == trigger["interceptors"][0]["ref"]["name"]
-    assert "ci-gitlab" == trigger["interceptors"][0]["params"][0]["value"]["secretName"]
-    assert ["Merge Request Hook"] == trigger["interceptors"][0]["params"][1]["value"]
+    assert ["Merge Request Hook"] == trigger["interceptors"][0]["params"][0]["value"]
 
     # Check if the bindings and template are correctly set
     assert "gitlab-binding-build" == trigger["bindings"][0]["ref"]
@@ -94,8 +93,7 @@ global:
 
     # Check if the interceptors are correctly set
     assert "gitlab" == trigger["interceptors"][0]["ref"]["name"]
-    assert "ci-gitlab" == trigger["interceptors"][0]["params"][0]["value"]["secretName"]
-    assert ["Merge Request Hook", "Note Hook"] == trigger["interceptors"][0]["params"][1]["value"]
+    assert ["Merge Request Hook", "Note Hook"] == trigger["interceptors"][0]["params"][0]["value"]
 
     # Check if the bindings and template are correctly set
     assert "gitlab-binding-review" == trigger["bindings"][0]["ref"]

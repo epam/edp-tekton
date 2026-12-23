@@ -11,10 +11,6 @@ spec:
         name: "github"
         kind: ClusterInterceptor
       params:
-        - name: "secretRef"
-          value:
-            secretName: ci-github
-            secretKey: secretString
         - name: "eventTypes"
           value: ["pull_request"]
     - ref:

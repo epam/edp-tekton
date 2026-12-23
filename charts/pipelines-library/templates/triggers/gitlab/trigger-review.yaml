@@ -11,10 +11,6 @@ spec:
         name: "gitlab"
         kind: ClusterInterceptor
       params:
-        - name: "secretRef"
-          value:
-            secretName: ci-gitlab
-            secretKey: secretString
         - name: "eventTypes"
           value: ["Merge Request Hook", "Note Hook"]
     - ref:

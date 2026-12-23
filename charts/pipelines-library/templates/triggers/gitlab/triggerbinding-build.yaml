@@ -14,7 +14,9 @@ spec:
     - name: targetBranch
       value: "$(extensions.targetBranch)"
     - name: gitrepositoryurl
-      value: $(body.project.git_ssh_url)
+      value: "$(extensions.gitServer.cloneUrl)"
+    - name: gitSecretName
+      value: "$(extensions.gitServer.secretName)"
     - name: gitrepositoryname
       value: $(body.project.name)
     - name: codebase

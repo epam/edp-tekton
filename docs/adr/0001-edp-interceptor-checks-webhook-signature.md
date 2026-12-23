@@ -1,6 +1,6 @@
 # The `edp` interceptor checks the webhook signature
 
-The `edp` interceptor checks the signature of every GitHub, GitLab and Bitbucket webhook. The stock Tekton interceptors (`github`, `gitlab`, `bitbucket`) only filter event types: the chart Triggers set no `secretRef` on them for the signature. Until the Triggers drop `secretRef`, the stock interceptors check too, and both checks must pass.
+The `edp` interceptor checks the signature of every GitHub, GitLab and Bitbucket webhook. The stock Tekton interceptors (`github`, `gitlab`, `bitbucket`) only filter event types: the chart Triggers set no `secretRef` on them. Exception: the `githubOwners` check, see Consequences.
 
 The stock interceptors run before `edp`, and their `secretRef` is fixed in the Trigger. They cannot take the secret of the GitServer that `edp` resolves. With the check in `edp`, one Trigger set per Git provider serves every GitServer of that provider, each with its own webhook secret.
 
@@ -27,4 +27,5 @@ Rules:
 - A Trigger without the `edp` interceptor has no signature check. A custom Trigger without `edp` must keep `secretRef` on the stock interceptor.
 - The repository path selects the GitServer. When two GitServers have a Codebase with the same path, the webhooks of one of them are rejected. The admission webhook of the codebase operator rejects such a Codebase, by an exact-case comparison; the interceptor lookup is case-insensitive.
 - The lookup, the check and the Git host calls share the 3 second limit of the interceptor.
-- `githubOwners` also needs a token secret in the Trigger and stays in the stock `github` interceptor.
+- The clone URL and the secret name of a run come from the `gitServer` extensions, not from the payload. A custom Trigger without `secretRef` on the stock interceptor must take both from the extensions: with a URL from the payload and a fixed secret name, the holder of one webhook secret can send the credentials of another GitServer to a URL of their choice.
+- `githubOwners` stays in the stock `github` interceptor and calls GitHub with a token before `edp` runs. When it is enabled, the `github-review` Trigger names `githubOwners.secretName` for the token and for `secretRef`: the stock interceptor checks the signature before the call, then `edp` checks it again. The check covers one GitHub GitServer: review events signed with another `secretString` are rejected, and events of a GitServer with the same `secretString` are checked with the token of `githubOwners.secretName`.

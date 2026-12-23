@@ -10,7 +10,9 @@ spec:
     - name: gitrevision
       value: "$(extensions.pullRequest.headSha)"
     - name: gitrepositoryurl
-      value: "git@ssh.bitbucket.org:$(body.repository.full_name).git"
+      value: "$(extensions.gitServer.cloneUrl)"
+    - name: gitSecretName
+      value: "$(extensions.gitServer.secretName)"
     - name: gitrepositoryname
       value: "$(body.repository.name)"
     - name: gitfullrepositoryname

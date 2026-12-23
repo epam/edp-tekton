@@ -14,7 +14,9 @@ spec:
     - name: targetBranch
       value: "$(body.pull_request.base.ref)"
     - name: gitrepositoryurl
-      value: "$(body.repository.ssh_url)"
+      value: "$(extensions.gitServer.cloneUrl)"
+    - name: gitSecretName
+      value: "$(extensions.gitServer.secretName)"
     - name: gitrepositoryname
       value: "$(body.repository.name)"
     - name: gitsha

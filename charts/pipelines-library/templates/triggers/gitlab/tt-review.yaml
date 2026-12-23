@@ -11,6 +11,8 @@ spec:
     - name: gitbranch
       description: Source branch name
     - name: gitrepositoryurl
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds. Populated by krci interceptor
     - name: gitrepositoryname
     - name: gitfullrepositoryname
       description: Full Repo name. Used in "gitlab-set-status" step as REPO_PATH_ONLY
@@ -99,5 +101,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: ci-gitlab
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

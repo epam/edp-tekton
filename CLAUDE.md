@@ -89,8 +89,10 @@ Triggers convert VCS webhook events into PipelineRun resources through a three-s
 ```text
 Webhook Event → EventListener → Trigger (3 interceptors) → TriggerBinding → TriggerTemplate → PipelineRun
                                     ↓
-                         [VCS Validation] → [CEL Filter] → [EDP Enrichment]
+                         [Event Type Filter] → [CEL Filter] → [EDP Signature Check + Enrichment]
 ```
+
+Gerrit: no event type filter, no signature check. BitBucket: no CEL filter.
 
 **Resource Organization:** `/charts/pipelines-library/templates/triggers/{provider}/`
 
@@ -122,7 +124,8 @@ Webhook Event → EventListener → Trigger (3 interceptors) → TriggerBinding 
 - Dynamic pipeline name from `extensions.pipelines.{type}`
 - Labels for UI filtering (`codebase`, `pipelinetype`, `codebasebranch`)
 - Ephemeral workspace PVC per run
-- VCS credentials from `ci-{provider}` secret
+- Workspace `git-creds`: the secret named by the param `gitSecretName`, no default. Review and build: from `extensions.gitServer.secretName`. Security and autotests: from the caller. Gerrit: `gerrit-ciuser-sshkey`
+- Clone URL (`gitrepositoryurl`) from `extensions.gitServer.cloneUrl`. Gerrit: built in the template
 
 #### VCS Provider Differences
 
@@ -130,7 +133,7 @@ Webhook Event → EventListener → Trigger (3 interceptors) → TriggerBinding 
 |--------|--------|--------|--------|-----------|
 | Build Event Filter | `merged == true` | `action: merge` | `status: NEW` | `pullrequest:fulfilled` |
 | Interceptor | ClusterInterceptor | ClusterInterceptor | CEL only | Custom ClusterInterceptor |
-| Secret | `ci-github` | `ci-gitlab` | `ci-gerrit` | `ci-bitbucket` |
+| Secret | From the GitServer | From the GitServer | `gerrit-ciuser-sshkey` | From the GitServer |
 
 #### Critical Facts
 
@@ -138,7 +141,8 @@ Webhook Event → EventListener → Trigger (3 interceptors) → TriggerBinding 
 2. **Repository Mapping** - Webhook repo must match `Codebase.Spec.GitUrlPath` (normalized lowercase)
 3. **Branch Required** - Git branch must have corresponding `CodebaseBranch` resource
 4. **Ephemeral Workspaces** - Each PipelineRun gets its own PVC (`.Values.tekton.workspaceSize`)
-5. **Comment Retriggering** - `/recheck` and `/ok-to-test` comments re-trigger review pipelines
+5. **One Trigger set per provider** - It serves every GitServer of the provider. No secret name in a Trigger. Exception: `githubOwners` names `githubOwners.secretName` in `github-review` and covers one GitServer
+6. **Comment Retriggering** - `/recheck` and `/ok-to-test` comments re-trigger review pipelines
 
 ### Pipeline Organization
 

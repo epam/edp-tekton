@@ -11,10 +11,6 @@ spec:
         kind: ClusterInterceptor
         name: "bitbucket"
       params:
-        - name: "secretRef"
-          value:
-            secretName: ci-bitbucket
-            secretKey: secretString
         - name: "eventTypes"
           value:
             - pullrequest:created

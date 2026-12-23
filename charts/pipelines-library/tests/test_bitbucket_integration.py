@@ -72,8 +72,7 @@ global:
 
     # Check if the interceptors are correctly set
     assert "bitbucket" == trigger["interceptors"][0]["ref"]["name"]
-    assert "ci-bitbucket" == trigger["interceptors"][0]["params"][0]["value"]["secretName"]
-    assert ["pullrequest:fulfilled"] == trigger["interceptors"][0]["params"][1]["value"]
+    assert ["pullrequest:fulfilled"] == trigger["interceptors"][0]["params"][0]["value"]
 
     # Check if the bindings and template are correctly set
     assert "bitbucket-binding-build" == trigger["bindings"][0]["ref"]
@@ -94,8 +93,7 @@ global:
 
     # Check if the interceptors are correctly set
     assert "bitbucket" == trigger["interceptors"][0]["ref"]["name"]
-    assert "ci-bitbucket" == trigger["interceptors"][0]["params"][0]["value"]["secretName"]
-    assert ["pullrequest:created", "pullrequest:comment_created", "pullrequest:updated"] == trigger["interceptors"][0]["params"][1]["value"]
+    assert ["pullrequest:created", "pullrequest:comment_created", "pullrequest:updated"] == trigger["interceptors"][0]["params"][0]["value"]
 
     # Check if the bindings and template are correctly set
     assert "bitbucket-binding-review" == trigger["bindings"][0]["ref"]

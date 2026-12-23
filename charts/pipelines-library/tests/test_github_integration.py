@@ -83,8 +83,7 @@ global:
 
     # Check if the interceptors are correctly set
     assert "github" == trigger["interceptors"][0]["ref"]["name"]
-    assert "ci-github" == trigger["interceptors"][0]["params"][0]["value"]["secretName"]
-    assert ["pull_request"] == trigger["interceptors"][0]["params"][1]["value"]
+    assert ["pull_request"] == trigger["interceptors"][0]["params"][0]["value"]
 
     # Check if the bindings and template are correctly set
     assert "github-binding-build" == trigger["bindings"][0]["ref"]
@@ -105,8 +104,7 @@ global:
 
     # Check if the interceptors are correctly set
     assert "github" == trigger["interceptors"][0]["ref"]["name"]
-    assert "ci-github" == trigger["interceptors"][0]["params"][0]["value"]["secretName"]
-    assert ["pull_request", "issue_comment"] == trigger["interceptors"][0]["params"][1][
+    assert ["pull_request", "issue_comment"] == trigger["interceptors"][0]["params"][0][
         "value"
     ]
 
@@ -184,6 +182,7 @@ global:
     - github
 githubOwners:
   enabled: true
+  secretName: ci-github-app
     """
 
     r = helm_template(config)
@@ -248,6 +247,7 @@ global:
     - github
 githubOwners:
   enabled: true
+  secretName: ci-github-app
 githubAcl:
   enabled: true
     """

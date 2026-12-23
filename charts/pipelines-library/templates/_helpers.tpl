@@ -282,6 +282,10 @@ body.action in ['opened', 'synchronize', 'created']
 {{- end -}}
 {{- end -}}
 
+{{- define "edp-tekton.githubOwnersSecretName" -}}
+{{- required "githubOwners.secretName is required when githubOwners.enabled is true" .Values.githubOwners.secretName -}}
+{{- end -}}
+
 # PipelineRun spec.status for review runs: born Pending when
 # pipelines.queue.pendingPipelineRun is set, so a PipelineRunQueue decides when
 # they start.

@@ -140,6 +140,20 @@ func (r *PipelineRunReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, r.markHandled(ctx, pipelineRun, reportSkipped)
 	}
 
+	// The strategy "new" never replaces the comment of another run.
+	if r.config.CommentStrategy != reporter.CommentStrategyNew {
+		superseded, err := r.hasNewerFinishedRun(ctx, pipelineRun)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+
+		if superseded {
+			logger.Info("Skipping report: a newer review PipelineRun of the pull request has finished")
+
+			return ctrl.Result{}, r.markHandled(ctx, pipelineRun, reportSkipped)
+		}
+	}
+
 	if err := r.report(ctx, pipelineRun); err != nil {
 		permErr := &permanentError{}
 		if errors.As(err, &permErr) {
@@ -161,6 +175,45 @@ func (r *PipelineRunReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	logger.Info("Published PipelineRun report to the pull request")
 
 	return ctrl.Result{}, nil
+}
+
+// hasNewerFinishedRun reads the cache: a run that has a published report is already in it.
+// A cancelled run does not count, because it gets no report.
+func (r *PipelineRunReconciler) hasNewerFinishedRun(
+	ctx context.Context,
+	pipelineRun *tektonpipelineApi.PipelineRun,
+) (bool, error) {
+	codebaseName := pipelineRun.Labels[codebaseApi.CodebaseLabel]
+	changeNumber := pipelineRun.Labels[reporter.ChangeNumberLabel]
+
+	if codebaseName == "" || changeNumber == "" {
+		return false, nil
+	}
+
+	pipelineRuns := &tektonpipelineApi.PipelineRunList{}
+	if err := r.client.List(
+		ctx,
+		pipelineRuns,
+		ctrlClient.InNamespace(pipelineRun.Namespace),
+		ctrlClient.MatchingLabels{
+			reporter.PipelineTypeLabel: reporter.PipelineTypeReview,
+			codebaseApi.CodebaseLabel:  codebaseName,
+			reporter.ChangeNumberLabel: changeNumber,
+		},
+	); err != nil {
+		return false, fmt.Errorf("failed to list review PipelineRuns of codebase %s change %s: %w",
+			codebaseName, changeNumber, err)
+	}
+
+	for idx := range pipelineRuns.Items {
+		other := &pipelineRuns.Items[idx]
+
+		if other.CreationTimestamp.After(pipelineRun.CreationTimestamp.Time) && other.IsDone() && !isCancelled(other) {
+			return true, nil
+		}
+	}
+
+	return false, nil
 }
 
 func (r *PipelineRunReconciler) report(ctx context.Context, pipelineRun *tektonpipelineApi.PipelineRun) error {

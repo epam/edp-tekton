@@ -22,19 +22,36 @@ spec:
     reflected in pull requests involving those commits. Statuses include as well a
     `description` and a `target_url`, to give the user informations about the CI
     statuses or a direct link to the full log.
+  workspaces:
+    - name: git-creds
+      description: |
+        The GitServer secret. The token is read from the key `token`.
+        Not bound: the token comes from GITHUB_TOKEN_SECRET_NAME.
+      optional: true
   volumes:
     - name: githubtoken
       secret:
         secretName: $(params.GITHUB_TOKEN_SECRET_NAME)
+        optional: true
   params:
+    - name: GIT_SOURCE_URL
+      description: |
+        Clone URL of the repository. When set, it selects the API host and path
+        prefix, and GITHUB_HOST_URL and API_PATH_PREFIX are ignored.
+        github.com: api.github.com. Other hosts: the same host with /api/v3.
+        API port: the port of an HTTPS URL, 443 for an SSH URL. A GitServer with
+        another httpsPort needs secretRef.
+      default: ""
+      type: string
     - name: GITHUB_HOST_URL
       description: |
-        The GitHub host, adjust this if you run a GitHub enteprise.
+        The GitHub API host. Used when GIT_SOURCE_URL is empty.
       default: "api.github.com"
       type: string
     - name: API_PATH_PREFIX
       description: |
-        The API path prefix, GitHub Enterprise has a prefix e.g. /api/v3
+        The API path prefix, GitHub Enterprise has a prefix e.g. /api/v3.
+        Used when GIT_SOURCE_URL is empty.
       default: ""
       type: string
     - name: REPO_FULL_NAME
@@ -43,7 +60,8 @@ spec:
       type: string
     - name: GITHUB_TOKEN_SECRET_NAME
       description: |
-        The name of the kubernetes secret that contains the GitHub token, default: github
+        Secret with the GitHub token, used when the workspace git-creds is not
+        bound. Default: github
       type: string
       default: github
     - name: GITHUB_TOKEN_SECRET_KEY
@@ -107,14 +125,18 @@ spec:
         - name: githubtoken
           mountPath: /etc/github-set-status
       env:
+        - name: GIT_CREDS_BOUND
+          value: $(workspaces.git-creds.bound)
+        - name: GIT_CREDS_PATH
+          value: $(workspaces.git-creds.path)
+        - name: GIT_SOURCE_URL
+          value: $(params.GIT_SOURCE_URL)
         - name: GITHUB_HOST_URL
           value: $(params.GITHUB_HOST_URL)
         - name: API_PATH_PREFIX
           value: $(params.API_PATH_PREFIX)
         - name: REPO_FULL_NAME
           value: $(params.REPO_FULL_NAME)
-        - name: GITHUB_TOKEN_SECRET_NAME
-          value: $(params.GITHUB_TOKEN_SECRET_NAME)
         - name: GITHUB_TOKEN_SECRET_KEY
           value: $(params.GITHUB_TOKEN_SECRET_KEY)
         - name: SHA
@@ -148,12 +170,28 @@ spec:
         import os
         import sys
         import http.client
+        import urllib.parse
 
-        github_token_filename = "/etc/github-set-status/" + \
-            os.getenv("GITHUB_TOKEN_SECRET_KEY")
-        github_token = open(github_token_filename, "r").read()
 
-        status_url = os.getenv("API_PATH_PREFIX") + "/repos/" + \
+        {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        def api_endpoint():
+            source_url = os.getenv("GIT_SOURCE_URL", "").strip()
+            if not source_url:
+                return os.getenv("GITHUB_HOST_URL"), os.getenv("API_PATH_PREFIX")
+            host = source_host("GIT_SOURCE_URL", source_url)
+            if host.partition(":")[0] in ("github.com", "ssh.github.com"):
+                return "api.github.com", ""
+            return host, "/api/v3"
+
+
+        github_token = read_token(
+            os.getenv("GIT_CREDS_BOUND"), os.getenv("GIT_CREDS_PATH"),
+            os.path.join("/etc/github-set-status", os.getenv("GITHUB_TOKEN_SECRET_KEY")))
+        api_host, api_path_prefix = api_endpoint()
+
+        status_url = api_path_prefix + "/repos/" + \
             os.getenv("REPO_FULL_NAME") + "/statuses/" + os.getenv("SHA")
 
         state = os.getenv("STATE")
@@ -204,17 +242,16 @@ spec:
             "description": description,
             "context": os.getenv("CONTEXT")
         }
-        print("Sending this data to GitHub@{url}: ".format(
-          url=os.getenv("GITHUB_HOST_URL")))
+        print("Sending this data to GitHub@{url}: ".format(url=api_host))
         print(data)
 
         authHeader = os.getenv("AUTH_TYPE") + " " + github_token
 
         # This is for our fake github server
-        if "$(params.GITHUB_HOST_URL)".startswith("http://"):
-          conn = http.client.HTTPConnection("$(params.GITHUB_HOST_URL)".replace("http://", ""))
+        if api_host.startswith("http://"):
+          conn = http.client.HTTPConnection(api_host.replace("http://", ""))
         else:
-          conn = http.client.HTTPSConnection("$(params.GITHUB_HOST_URL)")
+          conn = http.client.HTTPSConnection(api_host)
 
         conn.request(
             "POST",

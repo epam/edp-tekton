@@ -90,7 +90,7 @@ spec:
 
   finally:
 
-{{ include "github-build-vote" . | nindent 4 }}
+{{ include "github-build-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ end }}
 {{ end }}

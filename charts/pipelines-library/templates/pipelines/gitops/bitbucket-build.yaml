@@ -54,7 +54,7 @@ spec:
           workspace: shared-workspace
 
   finally:
-{{ include "bitbucket-build-vote" . | nindent 4 }}
+{{ include "bitbucket-build-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ end }}
 {{ end }}

@@ -22,10 +22,17 @@ spec:
     reflected in pull requests involving those commits. Statuses include a
     `description` and a `target_url` to give users information about the CI
     statuses or a direct link to the full log.
+  workspaces:
+    - name: git-creds
+      description: |
+        The GitServer secret. The token is read from the key `token`.
+        Not bound: the token comes from BITBUCKET_TOKEN_SECRET_NAME.
+      optional: true
   volumes:
     - name: bitbuckettoken
       secret:
         secretName: $(params.BITBUCKET_TOKEN_SECRET_NAME)
+        optional: true
   params:
     - name: BITBUCKET_HOST_URL
       description: |
@@ -43,9 +50,10 @@ spec:
       type: string
     - name: BITBUCKET_TOKEN_SECRET_NAME
       description: |
-        The name of the kubernetes secret that contains the Bitbucket token, default: bitbucket
+        Secret with the Bitbucket token, used when the workspace git-creds is not
+        bound. Default: bitbucket
       type: string
-      default: ci-bitbucket
+      default: bitbucket
     - name: BITBUCKET_TOKEN_SECRET_KEY
       description: |
         The key within the kubernetes secret that contains the Bitbucket token, default: token
@@ -111,14 +119,16 @@ spec:
         - name: bitbuckettoken
           mountPath: /etc/bitbucket-set-status
       env:
+        - name: GIT_CREDS_BOUND
+          value: $(workspaces.git-creds.bound)
+        - name: GIT_CREDS_PATH
+          value: $(workspaces.git-creds.path)
         - name: BITBUCKET_HOST_URL
           value: $(params.BITBUCKET_HOST_URL)
         - name: API_PATH_PREFIX
           value: $(params.API_PATH_PREFIX)
         - name: REPO_FULL_NAME
           value: $(params.REPO_FULL_NAME)
-        - name: BITBUCKET_TOKEN_SECRET_NAME
-          value: $(params.BITBUCKET_TOKEN_SECRET_NAME)
         - name: BITBUCKET_TOKEN_SECRET_KEY
           value: $(params.BITBUCKET_TOKEN_SECRET_KEY)
         - name: SHA
@@ -154,11 +164,15 @@ spec:
         import os
         import sys
         import http.client
+        import urllib.parse
 
-        # Load the token
-        bitbucket_token_filename = "/etc/bitbucket-set-status/" + \
-            os.getenv("BITBUCKET_TOKEN_SECRET_KEY")
-        bitbucket_token = open(bitbucket_token_filename, "r").read().strip()
+
+        {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        bitbucket_token = read_token(
+            os.getenv("GIT_CREDS_BOUND"), os.getenv("GIT_CREDS_PATH"),
+            os.path.join("/etc/bitbucket-set-status", os.getenv("BITBUCKET_TOKEN_SECRET_KEY")))
 
         # Form the status URL
         status_url = os.getenv("API_PATH_PREFIX") + os.getenv("REPO_FULL_NAME") + "/commit/" + os.getenv("SHA") + "/statuses/build"

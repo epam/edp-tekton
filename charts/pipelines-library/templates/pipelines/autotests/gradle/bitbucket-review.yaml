@@ -93,7 +93,7 @@ spec:
           subPath: source
     {{- end }}
 
-{{ include "bitbucket-review-vote" $ | nindent 2 }}
+{{ include "bitbucket-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 ---
 {{ end }}
 {{ end }}

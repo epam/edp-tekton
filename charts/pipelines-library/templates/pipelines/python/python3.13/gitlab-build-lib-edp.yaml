@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building Python library (semver versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     - name: gitfullrepositoryname
       description: "repository full name"
@@ -51,7 +51,7 @@ spec:
 
   tasks:
 
-{{- include "gitlab-build-start" . | nindent 4 }}
+{{- include "gitlab-build-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -84,7 +84,7 @@ spec:
 
 {{- include "save-cache-after" "push" | nindent 4 }}
 
-{{ include "build-pipeline-lib-end" . | nindent 4 }}
+{{ include "build-pipeline-lib-end" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ include "finally-block-semver" . | nindent 2 }}
 

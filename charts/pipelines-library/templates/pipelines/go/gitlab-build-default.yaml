@@ -18,7 +18,7 @@ spec:
   description: "The Build pipeline for building {{ $framework }} application (default versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     - name: gitfullrepositoryname
       description: "repository full name"
@@ -59,7 +59,7 @@ spec:
 
   tasks:
 
-{{- include "gitlab-build-start" $ | nindent 4 }}
+{{- include "gitlab-build-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -80,7 +80,7 @@ spec:
 
 {{- include "save-cache" $ | nindent 4 }}
 
-{{ include "build-pipeline-end" . | nindent 4 }}
+{{ include "build-pipeline-end" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
   finally:
 

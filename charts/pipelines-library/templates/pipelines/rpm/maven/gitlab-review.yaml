@@ -17,7 +17,7 @@ spec:
 
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
 
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
@@ -64,7 +64,7 @@ spec:
 
   tasks:
 
-{{- include "gitlab-review-start" $ | nindent 4 }}
+{{- include "gitlab-review-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{- include "get-cache" $ | nindent 4 }}
 

@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
+
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 // GerritChangeNumber is a Gerrit change number.
@@ -171,11 +173,13 @@ const (
 
 // EventInfo represents information about an event.
 type EventInfo struct {
-	GitProvider        string
-	RepoPath           string
-	TargetBranch       string
-	Type               string
-	Codebase           *codebaseApi.Codebase
+	GitProvider  string
+	RepoPath     string
+	TargetBranch string
+	Type         string
+	Codebase     *codebaseApi.Codebase
+	// Set together with Codebase.
+	GitServer          *gitserver.Info
 	HasPipelineRecheck bool
 	PullRequest        *PullRequest
 }

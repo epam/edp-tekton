@@ -8,8 +8,8 @@ import (
 	tektonpipelineApi "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/epam/edp-tekton/pkg/gitserver"
 	"github.com/epam/edp-tekton/pkg/reporter"
-	"github.com/epam/edp-tekton/pkg/reporter/gitserver"
 )
 
 func TestResolveLogsReporting(t *testing.T) {

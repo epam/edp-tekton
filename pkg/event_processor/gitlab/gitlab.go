@@ -10,17 +10,16 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 type EventProcessor struct {
-	ksClient ctrlClient.Reader
-	logger   *zap.SugaredLogger
+	resolver *gitserver.Resolver
 }
 
 func NewEventProcessor(ksClient ctrlClient.Reader, logger *zap.SugaredLogger) *EventProcessor {
 	return &EventProcessor{
-		ksClient: ksClient,
-		logger:   logger,
+		resolver: gitserver.NewResolver(ksClient, logger),
 	}
 }
 
@@ -57,9 +56,9 @@ func (p *EventProcessor) processMergeEvent(
 
 	repoPath := event_processor.ConvertRepositoryPath(gitLabEvent.Project.PathWithNamespace)
 
-	codebase, err := event_processor.GetCodebaseByRepoPath(ctx, p.ksClient, ns, repoPath, p.logger)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get codebase by repo path: %w", err)
+		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}
 
 	// Use merge_commit_sha if available (regular merge), otherwise use last_commit.id (fast-forward merge)
@@ -73,7 +72,8 @@ func (p *EventProcessor) processMergeEvent(
 		RepoPath:     repoPath,
 		TargetBranch: gitLabEvent.ObjectAttributes.TargetBranch,
 		Type:         event_processor.EventTypeMerge,
-		Codebase:     codebase,
+		Codebase:     resolution.Codebase,
+		GitServer:    resolution.GitServer,
 		PullRequest: &event_processor.PullRequest{
 			HeadSha:           headSha,
 			Title:             gitLabEvent.ObjectAttributes.Title,
@@ -112,9 +112,9 @@ func (p *EventProcessor) processCommentEvent(
 		}, nil
 	}
 
-	codebase, err := event_processor.GetCodebaseByRepoPath(ctx, p.ksClient, ns, repoPath, p.logger)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get codebase by repo path: %w", err)
+		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}
 
 	return &event_processor.EventInfo{
@@ -122,7 +122,8 @@ func (p *EventProcessor) processCommentEvent(
 		RepoPath:           repoPath,
 		TargetBranch:       gitLabEvent.MergeRequest.TargetBranch,
 		Type:               event_processor.EventTypeReviewComment,
-		Codebase:           codebase,
+		Codebase:           resolution.Codebase,
+		GitServer:          resolution.GitServer,
 		HasPipelineRecheck: event_processor.ContainsPipelineRecheckPrefix(gitLabEvent.ObjectAttributes.Note),
 		PullRequest: &event_processor.PullRequest{
 			HeadSha:           gitLabEvent.MergeRequest.LastCommit.ID,

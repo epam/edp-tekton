@@ -13,13 +13,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/event_processor/mocks"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
 
@@ -62,28 +62,7 @@ func TestQueuedStatusReportingEnabled(t *testing.T) {
 	}
 }
 
-func queuedStatusFixtures(gitProvider string) []ctrlClient.Object {
-	return []ctrlClient.Object{
-		&codebaseApi.Codebase{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "demo"},
-			Spec:       codebaseApi.CodebaseSpec{GitServer: "my-git"},
-		},
-		&codebaseApi.GitServer{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "my-git"},
-			Spec: codebaseApi.GitServerSpec{
-				GitProvider:      gitProvider,
-				GitHost:          "git.example.com",
-				NameSshKeySecret: "ci-secret",
-			},
-		},
-		&corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "ci-secret"},
-			Data:       map[string][]byte{"token": []byte("api-token")},
-		},
-	}
-}
-
-func newQueuedStatusEvent() *event_processor.EventInfo {
+func newQueuedStatusEvent(gitProvider string) *event_processor.EventInfo {
 	return &event_processor.EventInfo{
 		GitProvider:  event_processor.GitProviderGitLab,
 		RepoPath:     "/group/repo",
@@ -91,6 +70,14 @@ func newQueuedStatusEvent() *event_processor.EventInfo {
 		Codebase: &codebaseApi.Codebase{
 			ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "demo"},
 			Spec:       codebaseApi.CodebaseSpec{GitServer: "my-git"},
+		},
+		GitServer: &gitserver.Info{
+			Name:       "my-git",
+			Provider:   gitProvider,
+			Host:       "git.example.com",
+			SecretName: "ci-secret",
+			CloneURL:   "ssh://git@git.example.com:22/group/repo",
+			Token:      "api-token",
 		},
 		PullRequest: &event_processor.PullRequest{
 			HeadSha:      "abc123",
@@ -102,10 +89,6 @@ func newQueuedStatusEvent() *event_processor.EventInfo {
 
 func TestEDPInterceptor_PostQueuedCommitStatus(t *testing.T) {
 	t.Parallel()
-
-	scheme := runtime.NewScheme()
-	require.NoError(t, codebaseApi.AddToScheme(scheme))
-	require.NoError(t, corev1.AddToScheme(scheme))
 
 	tests := []struct {
 		name          string
@@ -148,17 +131,11 @@ func TestEDPInterceptor_PostQueuedCommitStatus(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			fakeClient := fake.NewClientBuilder().
-				WithScheme(scheme).
-				WithObjects(queuedStatusFixtures(tt.gitProvider)...).
-				Build()
-
 			setter := &fakeStatusSetter{err: tt.setterErr}
 
 			var gotProvider, gotHost, gotToken string
 
 			i := &EDPInterceptor{
-				client: fakeClient,
 				logger: zap.NewNop().Sugar(),
 				statusSetterFactory: func(gitProvider, host, token string) (types.CommitStatusSetter, error) {
 					gotProvider, gotHost, gotToken = gitProvider, host, token
@@ -167,7 +144,7 @@ func TestEDPInterceptor_PostQueuedCommitStatus(t *testing.T) {
 				},
 			}
 
-			err := i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), "default", newQueuedStatusEvent())
+			err := i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), newQueuedStatusEvent(tt.gitProvider))
 
 			if tt.wantErr != "" {
 				require.ErrorContains(t, err, tt.wantErr)
@@ -198,28 +175,23 @@ func TestEDPInterceptor_PostQueuedCommitStatus(t *testing.T) {
 	}
 }
 
-func TestEDPInterceptor_PostQueuedCommitStatus_ResolveError(t *testing.T) {
+func TestEDPInterceptor_PostQueuedCommitStatus_NoGitServer(t *testing.T) {
 	t.Parallel()
 
-	scheme := runtime.NewScheme()
-	require.NoError(t, codebaseApi.AddToScheme(scheme))
-	require.NoError(t, corev1.AddToScheme(scheme))
-
-	// No fixtures: the GitServer lookup fails.
-	fakeClient := fake.NewClientBuilder().WithScheme(scheme).Build()
-
 	i := &EDPInterceptor{
-		client: fakeClient,
 		logger: zap.NewNop().Sugar(),
 		statusSetterFactory: func(string, string, string) (types.CommitStatusSetter, error) {
-			t.Fatal("factory must not be called when git server resolution fails")
+			t.Fatal("factory must not be called without a GitServer")
 
 			return nil, nil
 		},
 	}
 
-	err := i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), "default", newQueuedStatusEvent())
-	assert.ErrorContains(t, err, "failed to resolve git server")
+	event := newQueuedStatusEvent(codebaseApi.GitProviderGitlab)
+	event.GitServer = nil
+
+	err := i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), event)
+	assert.ErrorContains(t, err, "event has no GitServer")
 }
 
 func TestEDPInterceptor_PostQueuedCommitStatus_MissingPullRequestData(t *testing.T) {
@@ -254,10 +226,10 @@ func TestEDPInterceptor_PostQueuedCommitStatus_MissingPullRequestData(t *testing
 				},
 			}
 
-			event := newQueuedStatusEvent()
+			event := newQueuedStatusEvent(codebaseApi.GitProviderGitlab)
 			tt.mutate(event)
 
-			assert.NoError(t, i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), "default", event))
+			assert.NoError(t, i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), event))
 		})
 	}
 }
@@ -265,19 +237,9 @@ func TestEDPInterceptor_PostQueuedCommitStatus_MissingPullRequestData(t *testing
 func TestEDPInterceptor_PostQueuedCommitStatus_PortalTargetURL(t *testing.T) {
 	t.Parallel()
 
-	scheme := runtime.NewScheme()
-	require.NoError(t, codebaseApi.AddToScheme(scheme))
-	require.NoError(t, corev1.AddToScheme(scheme))
-
-	fakeClient := fake.NewClientBuilder().
-		WithScheme(scheme).
-		WithObjects(queuedStatusFixtures(codebaseApi.GitProviderGitlab)...).
-		Build()
-
 	setter := &fakeStatusSetter{}
 
 	i := &EDPInterceptor{
-		client: fakeClient,
 		logger: zap.NewNop().Sugar(),
 		statusSetterFactory: func(string, string, string) (types.CommitStatusSetter, error) {
 			return setter, nil
@@ -286,7 +248,9 @@ func TestEDPInterceptor_PostQueuedCommitStatus_PortalTargetURL(t *testing.T) {
 	}
 
 	require.NoError(t,
-		i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), "default", newQueuedStatusEvent()))
+		i.postQueuedCommitStatus(
+			context.Background(), zap.NewNop().Sugar(), newQueuedStatusEvent(codebaseApi.GitProviderGitlab),
+		))
 	assert.Equal(t, "https://portal.example.com/c/cluster/cicd/pipelineruns", setter.status.TargetURL)
 }
 
@@ -296,7 +260,7 @@ func TestEDPInterceptor_Process_QueuedStatusReporting(t *testing.T) {
 	newGitLabProcessor := func() event_processor.Processor {
 		m := &mocks.Processor{}
 		m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
-			Return(newQueuedStatusEvent(), nil)
+			Return(newQueuedStatusEvent(codebaseApi.GitProviderGitlab), nil)
 
 		return m
 	}
@@ -340,14 +304,9 @@ func TestEDPInterceptor_Process_QueuedStatusReporting(t *testing.T) {
 			require.NoError(t, codebaseApi.AddToScheme(scheme))
 			require.NoError(t, corev1.AddToScheme(scheme))
 
-			fixtures := append(
-				queuedStatusFixtures(codebaseApi.GitProviderGitlab),
-				codebaseBranch.DeepCopy(),
-			)
-
 			fakeClient := fake.NewClientBuilder().
 				WithScheme(scheme).
-				WithObjects(fixtures...).
+				WithObjects(codebaseBranch.DeepCopy()).
 				Build()
 
 			setter := &fakeStatusSetter{err: tt.setterErr}

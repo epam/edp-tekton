@@ -10,14 +10,12 @@ import (
 	"go.uber.org/zap"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
-	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 type EventProcessor struct {
-	ksClient    ctrlClient.Reader
-	logger      *zap.SugaredLogger
+	resolver    *gitserver.Resolver
 	restyClient *resty.Client
 }
 
@@ -40,8 +38,7 @@ func NewEventProcessor(ksClient ctrlClient.Reader, options *EventProcessorOption
 	}
 
 	return &EventProcessor{
-		ksClient:    ksClient,
-		logger:      options.Logger,
+		resolver:    gitserver.NewResolver(ksClient, options.Logger),
 		restyClient: options.RestyClient,
 	}
 }
@@ -66,14 +63,14 @@ func (p *EventProcessor) Process(
 
 	repoPath := event_processor.ConvertRepositoryPath(bitbucketEvent.Repository.FullName)
 
-	codebase, err := event_processor.GetCodebaseByRepoPath(ctx, p.ksClient, ns, repoPath, p.logger)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get codebase by repo path: %w", err)
+		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}
 
 	commitMessage, err := p.getPRLatestCommitMessage(
 		ctx,
-		codebase,
+		resolution.GitServer.Token,
 		bitbucketEvent.Repository.FullName,
 		bitbucketEvent.PullRequest.ID,
 	)
@@ -86,7 +83,8 @@ func (p *EventProcessor) Process(
 		RepoPath:     repoPath,
 		TargetBranch: bitbucketEvent.PullRequest.Destination.Branch.Name,
 		Type:         event_processor.EventTypeMerge,
-		Codebase:     codebase,
+		Codebase:     resolution.Codebase,
+		GitServer:    resolution.GitServer,
 		PullRequest: &event_processor.PullRequest{
 			HeadSha:           bitbucketEvent.PullRequest.Source.Commit.Hash,
 			Title:             bitbucketEvent.PullRequest.Title,
@@ -118,15 +116,10 @@ type getPRCommitsResp struct {
 
 func (p *EventProcessor) getPRLatestCommitMessage(
 	ctx context.Context,
-	codebase *codebaseApi.Codebase,
+	gitServerToken string,
 	repoFullName string,
 	prID int,
 ) (string, error) {
-	gitServerToken, err := event_processor.GetGitServerToken(ctx, p.ksClient, codebase)
-	if err != nil {
-		return "", fmt.Errorf("failed to get git server token for Bitbucket: %w", err)
-	}
-
 	commits := getPRCommitsResp{}
 
 	r, err := p.restyClient.R().

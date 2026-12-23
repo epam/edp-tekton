@@ -218,6 +218,63 @@ func TestReconcilePublishesReportAndMarksPipelineRun(t *testing.T) {
 	assert.Equal(t, "true", updated.Annotations[reporter.ReportedAnnotation])
 }
 
+func TestReconcilePublishesReportForGitServerWithSecretRef(t *testing.T) {
+	t.Parallel()
+
+	objects := []ctrlClient.Object{
+		&codebaseApi.Codebase{
+			ObjectMeta: metav1.ObjectMeta{Name: "my-app", Namespace: "krci"},
+			Spec:       codebaseApi.CodebaseSpec{GitServer: "github"},
+		},
+		&codebaseApi.GitServer{
+			ObjectMeta: metav1.ObjectMeta{Name: "github", Namespace: "krci"},
+			Spec: codebaseApi.GitServerSpec{
+				GitHost:     "github.com",
+				GitProvider: codebaseApi.GitProviderGithub,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github-app"},
+			},
+		},
+		&corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "ci-github-app", Namespace: "krci"},
+			Data:       map[string][]byte{"token": []byte("gh-token")},
+		},
+		newPipelineRun(),
+		newTaskRun(),
+	}
+
+	client := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(objects...).Build()
+	gitProvider := &fakeProvider{}
+
+	var gotProvider, gotHost, gotToken string
+
+	r := NewPipelineRunReconciler(
+		client,
+		client,
+		collector.New(client, stubLogFetcher{}),
+		formatter.New(formatter.PortalLinkBuilder{}),
+		func(provider, host, token string) (providerTypes.Provider, error) {
+			gotProvider, gotHost, gotToken = provider, host, token
+
+			return gitProvider, nil
+		},
+		&reporter.Config{TailLines: 100, CommentStrategy: reporter.CommentStrategyUpdate, LogsEnabled: true},
+	)
+
+	_, err := r.Reconcile(context.Background(), reconcileRequest())
+	require.NoError(t, err)
+
+	assert.Equal(t, codebaseApi.GitProviderGithub, gotProvider)
+	assert.Equal(t, "github.com", gotHost)
+	assert.Equal(t, "gh-token", gotToken)
+
+	require.Len(t, gitProvider.comments, 1)
+	assert.NotContains(t, gitProvider.comments[0].Body, "gh-token")
+
+	updated := &tektonpipelineApi.PipelineRun{}
+	require.NoError(t, client.Get(context.Background(), reconcileRequest().NamespacedName, updated))
+	assert.Equal(t, "true", updated.Annotations[reporter.ReportedAnnotation])
+}
+
 func TestReconcilePublishesReportWithoutLogsWhenAnnotationDisablesThem(t *testing.T) {
 	t.Parallel()
 

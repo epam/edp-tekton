@@ -2,6 +2,7 @@ package interceptor
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -11,7 +12,6 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
-	"github.com/epam/edp-tekton/pkg/reporter/gitserver"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
 
@@ -63,7 +63,6 @@ func queuedStatusReportingEnabled(params map[string]any) bool {
 func (i *EDPInterceptor) postQueuedCommitStatus(
 	ctx context.Context,
 	log *zap.SugaredLogger,
-	ns string,
 	event *event_processor.EventInfo,
 ) error {
 	if event.PullRequest == nil || event.PullRequest.HeadSha == "" {
@@ -75,10 +74,9 @@ func (i *EDPInterceptor) postQueuedCommitStatus(
 	ctx, cancel := context.WithTimeout(ctx, queuedStatusPostTimeout)
 	defer cancel()
 
-	// The event already carries the full Codebase, so resolve the GitServer directly.
-	info, err := gitserver.ResolveGitServer(ctx, i.client, ns, event.Codebase.Spec.GitServer)
-	if err != nil {
-		return fmt.Errorf("failed to resolve git server for codebase %s: %w", event.Codebase.Name, err)
+	info := event.GitServer
+	if info == nil {
+		return errors.New("event has no GitServer")
 	}
 
 	if info.Provider == codebaseApi.GitProviderGerrit {

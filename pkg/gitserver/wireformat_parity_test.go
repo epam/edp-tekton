@@ -1,4 +1,4 @@
-package event_processor
+package gitserver
 
 import (
 	"testing"

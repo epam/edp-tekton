@@ -42,7 +42,7 @@ spec:
                 resources:
                   requests:
                     storage: {{ .Values.tekton.workspaceSize }}
-          - name: ssh-creds
+          - name: git-creds
             secret:
               secretName: ci-github
 {{- end }}

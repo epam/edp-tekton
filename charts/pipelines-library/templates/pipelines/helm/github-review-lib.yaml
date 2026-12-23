@@ -12,7 +12,7 @@ spec:
   description: "The Review pipeline for building Helm"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -99,7 +99,7 @@ spec:
         - name: output
           workspace: shared-workspace
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: helm-docs
       taskRef:
@@ -115,7 +115,7 @@ spec:
           workspace: shared-workspace
           subPath: source
 
-{{- include "helm-library-review-common" . | nindent 4 }}
+{{- include "helm-library-review-common" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ include "github-review-vote" . | nindent 2 }}
 

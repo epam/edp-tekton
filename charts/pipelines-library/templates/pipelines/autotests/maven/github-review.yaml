@@ -20,7 +20,7 @@ spec:
   description: "The Review pipeline for building {{ $framework }} automation tests with Maven"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -62,7 +62,7 @@ spec:
       type: string
   tasks:
 
-{{- include "github-review-start" $ | nindent 4 }}
+{{- include "github-review-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     {{- if not (and $.Values.pipelines.deployableResources.java.java25SkipSonar (eq $framework "java25")) }}
     - name: sonar

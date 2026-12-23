@@ -51,14 +51,13 @@ spec:
           value: "Review Pipeline"
         - name: STATE
           value: "INPROGRESS"
-        - name: BITBUCKET_TOKEN_SECRET_NAME
-          value: ci-bitbucket
-        - name: BITBUCKET_TOKEN_SECRET_KEY
-          value: token
         - name: KEY
           value: "review"
         - name: NAME
           value: "Pipeline"
+      workspaces:
+        - name: git-creds
+          workspace: git-creds
 
     - name: fetch-repository
       taskRef:
@@ -94,7 +93,7 @@ spec:
 
 {{ include "dockerbuild-verify-docker" . | nindent 4 }}
 
-{{ include "bitbucket-review-vote" . | nindent 2 }}
+{{ include "bitbucket-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 {{ end }}
 {{ end }}

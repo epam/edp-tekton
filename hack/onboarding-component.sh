@@ -407,14 +407,13 @@ task_bb_set_pending() {
           value: "Review Pipeline"
         - name: STATE
           value: "INPROGRESS"
-        - name: BITBUCKET_TOKEN_SECRET_NAME
-          value: ci-bitbucket
-        - name: BITBUCKET_TOKEN_SECRET_KEY
-          value: token
         - name: KEY
           value: "review"
         - name: NAME
           value: "Pipeline"
+      workspaces:
+        - name: git-creds
+          workspace: git-creds
 BLOCK
 )"
 }
@@ -625,7 +624,7 @@ add_pipeline() {
         task_get_version
         task_git_tag
         task_update_cbis
-        VOTE_INCLUDE='{{ include "bitbucket-build-vote" . | nindent 2 }}'
+        VOTE_INCLUDE='{{ include "bitbucket-build-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}'
         ;;
       gerrit)
         TEMPLATE="gerrit-build-template"
@@ -653,7 +652,7 @@ add_pipeline() {
         task_bb_set_pending
         task_fetch_repo "bitbucket-set-pending-status"
         task_helm_docs_default
-        VOTE_INCLUDE='{{ include "bitbucket-review-vote" . | nindent 2 }}'
+        VOTE_INCLUDE='{{ include "bitbucket-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}'
         ;;
       gerrit)
         TEMPLATE="gerrit-review-template"

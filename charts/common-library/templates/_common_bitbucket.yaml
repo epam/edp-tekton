@@ -15,14 +15,13 @@
       value: "Review Pipeline"
     - name: STATE
       value: "INPROGRESS"
-    - name: BITBUCKET_TOKEN_SECRET_NAME
-      value: ci-bitbucket
-    - name: BITBUCKET_TOKEN_SECRET_KEY
-      value: token
     - name: KEY
       value: "review"
     - name: NAME
       value: "Pipeline"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: fetch-repository
   taskRef:
@@ -74,14 +73,13 @@
       value: "$(tasks.fetch-repository.results.commit)"
     - name: TARGET_URL
       value: $(params.pipelineUrl)
-    - name: BITBUCKET_TOKEN_SECRET_NAME
-      value: ci-bitbucket
-    - name: BITBUCKET_TOKEN_SECRET_KEY
-      value: token
     - name: KEY
       value: "build"
     - name: NAME
       value: "Build Pipeline"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
 {{- end -}}
 
 
@@ -105,12 +103,11 @@ finally:
         value: "$(params.git-source-revision)"
       - name: TARGET_URL
         value: $(params.pipelineUrl)
-      - name: BITBUCKET_TOKEN_SECRET_NAME
-        value: ci-bitbucket
-      - name: BITBUCKET_TOKEN_SECRET_KEY
-        value: token
       - name: KEY
         value: "review"
+    workspaces:
+      - name: git-creds
+        workspace: {{ include "git-creds-workspace" . }}
 {{- end -}}
 
 # The init section for bitbucket build pipeline
@@ -150,14 +147,13 @@ finally:
       value: "Build Pipeline"
     - name: STATE
       value: "INPROGRESS"
-    - name: BITBUCKET_TOKEN_SECRET_NAME
-      value: ci-bitbucket
-    - name: BITBUCKET_TOKEN_SECRET_KEY
-      value: token
     - name: KEY
       value: "build"
     - name: NAME
       value: "Pipeline"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: init-values
   taskRef:

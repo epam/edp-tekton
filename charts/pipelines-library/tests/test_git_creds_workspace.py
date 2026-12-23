@@ -8,7 +8,9 @@ import yaml
 HELPERS = [
     "ansible-check-build-common",
     "bitbucket-build-start",
+    "bitbucket-build-vote",
     "bitbucket-review-start",
+    "bitbucket-review-vote",
     "build-pipeline-end",
     "build-pipeline-lib-end",
     "build-pipeline-rpm-end",
@@ -98,7 +100,7 @@ def test_hack_and_guide_have_no_ssh_creds():
     assert fixed == []
 
 
-@pytest.mark.parametrize("vcs", ["github", "gitlab"])
+@pytest.mark.parametrize("vcs", ["bitbucket", "github", "gitlab"])
 def test_scaffolded_review_pipeline_binds_git_creds_to_the_status_task(tmp_path, vcs):
     script = Path("./hack/onboarding-component.sh").resolve()
     result = subprocess.run(

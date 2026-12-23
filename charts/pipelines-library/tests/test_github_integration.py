@@ -15,6 +15,8 @@ gitServers:
   my-github:
     gitProvider: github
     host: github.com
+    secretRef:
+      name: ci-github-app
     quickLink:
       enabled: true
     webhook:
@@ -59,10 +61,8 @@ gitServers:
 
     assert "github.com" == gitserver["gitHost"]
     assert "github" == gitserver["gitProvider"]
-    assert "git" == gitserver["gitUser"]
     assert 443 == gitserver["httpsPort"]
-    assert "ci-github" == gitserver["nameSshKeySecret"]
-    assert 22 == gitserver["sshPort"]
+    assert {"name": "ci-github-app"} == gitserver["secretRef"]
     assert "webhookUrl" not in gitserver
 
     guicklink = r["quicklink"]["my-github"]["spec"]

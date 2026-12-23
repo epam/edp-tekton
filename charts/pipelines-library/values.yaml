@@ -418,11 +418,9 @@ interceptor:
     # -- If not set, a name is generated using the fullname template
     name: ""
 
-  # Names this chart creates, and the defaults the portal generates, are
-  # covered already. Add a name here when a GitServer was given a custom
-  # nameSshKeySecret, or the interceptor cannot read its token and webhook
-  # processing fails for that git server.
-  # -- Additional git server secret names the interceptor is allowed to read
+  # The reporter does not read these names. For a GitServer secret, use
+  # extraGitServerSecretNames.
+  # -- Additional secret names only the interceptor is allowed to read
   extraSecretNames: []
 
   podAnnotations: {}
@@ -552,13 +550,27 @@ ctLint:
       truthy:
         level: warning
 
+# Covered already: the secrets of the gitServers entries, ci-<provider> of each
+# enabled provider, and gerrit-ciuser-sshkey with gerrit. Add the secret name of
+# any other GitServer, or the interceptor and the reporter cannot read it.
+# -- Additional git server secret names the interceptor and the reporter are allowed to read
+extraGitServerSecretNames: []
+# extraGitServerSecretNames:
+#   - my-github-app
+
 # GitServers configuration section
 # GitServer creation depends on the gitProviders configuration, if gitProvider is not enabled,
 # the GitServer will not be created.
+# An entry takes secretRef (HTTPS) or nameSshKeySecret (SSH, default ci-<gitProvider>).
+# With secretRef the GitServer gets no gitUser, sshPort or nameSshKeySecret.
+# A github entry requires secretRef. A bitbucket entry supports nameSshKeySecret only.
 gitServers: {}
 #   my-github:
 #     gitProvider: github
 #     host: github.com
+#     # -- Secret with the keys token, username and secretString
+#     secretRef:
+#       name: ci-github-app
 #     # -- Annotations set on the GitServer resource. For example, disable
 #     # failed-step log publishing in pull request comments for everything
 #     # reported through this git server (effective only when

@@ -178,6 +178,8 @@ gitServers:
   my-github:
     gitProvider: github
     host: github.com
+    secretRef:
+      name: ci-github-app
     annotations:
       app.edp.epam.com/reporter-logs: "false"
     webhook:
@@ -206,6 +208,8 @@ gitServers:
   my-github:
     gitProvider: github
     host: github.com
+    secretRef:
+      name: ci-github-app
     webhook:
       skipWebhookSSLVerification: false
     eventListener:

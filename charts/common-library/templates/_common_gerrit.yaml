@@ -15,7 +15,7 @@
     - name: output
       workspace: shared-workspace
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: gerrit-notify
   taskRef:
@@ -32,7 +32,7 @@
       value: '0'
   workspaces:
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: init-values
   taskRef:
@@ -66,7 +66,7 @@
     - name: output
       workspace: shared-workspace
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: gerrit-notify
   taskRef:
@@ -79,7 +79,7 @@
       value: review --verified 0 --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
   workspaces:
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: init-values
   taskRef:

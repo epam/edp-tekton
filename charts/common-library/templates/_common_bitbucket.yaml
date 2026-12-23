@@ -43,7 +43,7 @@
     - name: output
       workspace: shared-workspace
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: init-values
   taskRef:
@@ -130,7 +130,7 @@ finally:
     - name: output
       workspace: shared-workspace
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 # Votes on the commit the clone actually checked out: consuming the clone's
 # `commit` result both orders this task after fetch-repository and skips it

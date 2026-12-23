@@ -36,5 +36,5 @@
       workspace: shared-workspace
       subPath: source
     - name: ssh-directory
-      workspace: ssh-creds
+      workspace: {{ include "git-creds-workspace" . }}
 {{- end -}}

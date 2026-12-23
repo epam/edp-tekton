@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building Helm-pipelines library (semver versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -52,7 +52,7 @@ spec:
 
   tasks:
 
-{{- include "github-build-start" . | nindent 4 }}
+{{- include "github-build-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -146,7 +146,7 @@ spec:
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
 {{ include "finally-block-semver" . | nindent 2 }}
 

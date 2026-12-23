@@ -188,7 +188,7 @@ Pipelines define:
 spec:
   workspaces:
     - name: shared-workspace    # Shared across all tasks (source, cache subdirs)
-    - name: ssh-creds          # Git credentials
+    - name: git-creds          # Git credentials
   params:
     - name: git-source-url     # From TriggerTemplate
     - name: CODEBASE_NAME      # From Codebase resource

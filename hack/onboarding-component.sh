@@ -368,7 +368,7 @@ task_git_tag() {
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 BLOCK
 )"
 }
@@ -443,7 +443,7 @@ ${run_after}
         - name: output
           workspace: shared-workspace
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 BLOCK
 )"
 }
@@ -480,7 +480,7 @@ task_gerrit_notify() {
           value: review --verified 0 --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
       workspaces:
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 BLOCK
 )"
 }
@@ -666,7 +666,7 @@ add_pipeline() {
         task_fetch_repo ""
         task_gerrit_notify
         task_helm_docs_default
-        VOTE_INCLUDE='{{ include "gerrit-review-vote" . | nindent 2 }}'
+        VOTE_INCLUDE='{{ include "gerrit-review-vote" (dict "Values" .Values "gitCredsWorkspace" "git-creds") | nindent 2 }}'
         ;;
       github)
         TEMPLATE="github-review-template"
@@ -716,7 +716,7 @@ spec:
   description: "The ${TYPE_HUMAN} pipeline for building Helm"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
 ${PARAMS_JOINED}
   tasks:

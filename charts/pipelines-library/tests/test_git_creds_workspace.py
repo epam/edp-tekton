@@ -1,6 +1,6 @@
 import shutil
+import subprocess
 from pathlib import Path
-from subprocess import check_output
 
 import pytest
 import yaml
@@ -24,10 +24,7 @@ HELPERS = [
     "terraform-check-build-common",
 ]
 
-CONTEXTS = {
-    "default": ".",
-    "custom": '(dict "Values" .Values "gitCredsWorkspace" "git-creds")',
-}
+CALLER_CONTEXT = '(dict "Values" .Values "gitCredsWorkspace" "my-creds")'
 
 
 def bound_workspaces(node):
@@ -40,38 +37,69 @@ def bound_workspaces(node):
     return bound_workspaces(list(node.values()))
 
 
+def render_probe(tmp_path, probe_lines):
+    chart = tmp_path / "pipelines-library"
+    shutil.copytree("./charts/pipelines-library", chart)
+    header = ["apiVersion: v1", "kind: ConfigMap", "metadata:", "  name: probe", "data:"]
+    (chart / "templates" / "probe.yaml").write_text("\n".join(header + probe_lines) + "\n")
+    return subprocess.run(
+        ["helm", "template", "release-name", str(chart), "--show-only", "templates/probe.yaml"],
+        capture_output=True,
+        text=True,
+    )
+
+
 @pytest.fixture(scope="module")
 def rendered_helpers(tmp_path_factory):
-    chart = tmp_path_factory.mktemp("probe") / "pipelines-library"
-    shutil.copytree("./charts/pipelines-library", chart)
-    probe = ["apiVersion: v1", "kind: ConfigMap", "metadata:", "  name: probe", "data:"]
+    probe = []
     for helper in HELPERS:
-        for case, context in CONTEXTS.items():
-            probe.append(f"  {helper}.{case}: |")
-            probe.append(f'    {{{{- include "{helper}" {context} | nindent 4 }}}}')
-    (Path(chart) / "templates" / "probe.yaml").write_text("\n".join(probe) + "\n")
-
-    output = check_output(
-        ["helm", "template", "release-name", str(chart), "--show-only", "templates/probe.yaml"]
-    )
-    return yaml.safe_load(output)["data"]
+        probe.append(f"  {helper}: |")
+        probe.append(f'    {{{{- include "{helper}" {CALLER_CONTEXT} | nindent 4 }}}}')
+    result = render_probe(tmp_path_factory.mktemp("probe"), probe)
+    assert result.returncode == 0, result.stderr
+    return yaml.safe_load(result.stdout)["data"]
 
 
 @pytest.mark.parametrize("helper", HELPERS)
-@pytest.mark.parametrize("case,expected", [("default", "ssh-creds"), ("custom", "git-creds")])
-def test_helper_binds_workspace_of_caller(rendered_helpers, helper, case, expected):
-    bound = bound_workspaces(yaml.safe_load(rendered_helpers[f"{helper}.{case}"]))
+def test_helper_binds_workspace_of_caller(rendered_helpers, helper):
+    bound = bound_workspaces(yaml.safe_load(rendered_helpers[helper]))
 
     assert bound
-    assert set(bound) == {expected}
+    assert set(bound) == {"my-creds"}
 
 
-def test_shared_helpers_have_no_fixed_workspace_name():
-    helper_files = [
-        *Path("./charts/common-library/templates").glob("_*"),
-        *Path("./charts/pipelines-library/templates").rglob("_*"),
+def test_helper_fails_without_workspace_name(tmp_path):
+    result = render_probe(tmp_path, ['  build: |', '    {{- include "build-pipeline-end" . | nindent 4 }}'])
+
+    assert result.returncode != 0
+    assert "gitCredsWorkspace" in result.stderr
+
+
+def test_chart_templates_have_no_ssh_creds():
+    template_files = [
+        *Path("./charts/common-library/templates").rglob("*"),
+        *Path("./charts/pipelines-library/templates").rglob("*"),
     ]
 
-    fixed = [str(f) for f in helper_files if "workspace: ssh-creds" in f.read_text()]
+    fixed = [str(f) for f in template_files if f.is_file() and "ssh-creds" in f.read_text()]
 
     assert fixed == []
+
+
+def test_hack_and_guide_have_no_ssh_creds():
+    files = [*Path("./hack").glob("*.sh"), Path("./CLAUDE.md")]
+
+    fixed = [str(f) for f in files if "ssh-creds" in f.read_text()]
+
+    assert fixed == []
+
+
+def test_rendered_chart_has_no_ssh_creds():
+    result = subprocess.run(
+        ["helm", "template", "release-name", "./charts/pipelines-library"],
+        capture_output=True,
+        text=True,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "ssh-creds" not in result.stdout

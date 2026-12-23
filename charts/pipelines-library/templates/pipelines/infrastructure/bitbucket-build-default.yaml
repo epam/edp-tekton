@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building Terraform infrastructure (default versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -48,7 +48,7 @@ spec:
 
   tasks:
 
-{{- include "bitbucket-build-start" . | nindent 4 }}
+{{- include "bitbucket-build-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -60,7 +60,7 @@ spec:
         - name: BRANCH_NAME
           value: $(params.git-source-revision)
 
-{{- include "terraform-check-build-common" . | nindent 4 }}
+{{- include "terraform-check-build-common" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
   finally:
 

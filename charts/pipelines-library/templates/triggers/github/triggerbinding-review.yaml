@@ -10,7 +10,9 @@ spec:
     - name: gitrevision
       value: $(extensions.pullRequest.headRef)
     - name: gitrepositoryurl
-      value: $(body.repository.ssh_url)
+      value: "$(extensions.gitServer.cloneUrl)"
+    - name: gitSecretName
+      value: "$(extensions.gitServer.secretName)"
     - name: gitrepositoryname
       value: $(body.repository.name)
     - name: gitfullrepositoryname

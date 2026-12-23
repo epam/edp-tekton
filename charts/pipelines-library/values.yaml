@@ -316,6 +316,11 @@ githubOwners:
   enabled: false
   # This value is needed for private repos or when checkType is set to orgMembers or repoMembers or all
   checkType: "all"
+  # -- Secret of the GitHub GitServer, keys token and secretString. Required when enabled is true.
+  # The check covers one GitHub GitServer. With more than one, review events signed with another
+  # secretString are rejected, and events signed with the same secretString are checked with the
+  # token of this secret.
+  secretName: ""
 
 # -- Restrict who can trigger GitHub review PipelineRuns, based on the author_association
 # field of the webhook payload: the PR author for pull_request opened/synchronize events,

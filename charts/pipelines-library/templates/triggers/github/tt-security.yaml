@@ -10,6 +10,8 @@ spec:
     - name: gitrevision
     - name: codebase
     - name: gitrepositoryurl
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds
   resourcetemplates:
     - apiVersion: tekton.dev/v1
       kind: PipelineRun
@@ -46,5 +48,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: ci-github
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

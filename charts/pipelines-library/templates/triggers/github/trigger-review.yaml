@@ -11,20 +11,22 @@ spec:
         name: "github"
         kind: ClusterInterceptor
       params:
-        - name: "secretRef"
-          value:
-            secretName: ci-github
-            secretKey: secretString
         - name: "eventTypes"
           value: ["pull_request", "issue_comment"]
 {{- if .Values.githubOwners.enabled }}
+        # githubOwners calls GitHub before the edp interceptor runs: the stock
+        # interceptor must check the signature.
+        - name: "secretRef"
+          value:
+            secretName: {{ include "edp-tekton.githubOwnersSecretName" . }}
+            secretKey: secretString
         - name: "githubOwners"
           value:
             enabled: true
             # This value is needed for private repos or when checkType is set to orgMembers or repoMembers or all
             personalAccessToken:
               secretKey: token
-              secretName: ci-github
+              secretName: {{ include "edp-tekton.githubOwnersSecretName" . }}
             checkType: {{ .Values.githubOwners.checkType }}
 {{- end }}
     - ref:

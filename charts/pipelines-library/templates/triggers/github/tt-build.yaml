@@ -16,6 +16,8 @@ spec:
     - name: gitchangeurl
       description: Pull request URL
     - name: gitrepositoryurl
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds. Populated by krci interceptor
     - name: gitrepositoryname
     - name: codebase
     - name: gitsha
@@ -93,5 +95,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: ci-github
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

@@ -12,6 +12,8 @@ spec:
     - name: targetBranch
       description: Target branch of Pull Request
     - name: gitrepositoryurl
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds. Populated by krci interceptor
     - name: gitsha
     - name: gitrepositoryname
     - name: gitfullrepositoryname
@@ -94,5 +96,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: ci-bitbucket
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

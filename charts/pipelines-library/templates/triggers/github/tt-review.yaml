@@ -9,6 +9,8 @@ spec:
   params:
     - name: gitrevision
     - name: gitrepositoryurl
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds. Populated by krci interceptor
     - name: gitrepositoryname
     - name: gitfullrepositoryname
     - name: gitsha
@@ -99,5 +101,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: ci-github
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

@@ -15,7 +15,7 @@ spec:
     Results are automatically reported to DefectDojo for centralized vulnerability management.
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-revision
@@ -55,7 +55,7 @@ spec:
         - name: output
           workspace: shared-workspace
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: security
       taskRef:

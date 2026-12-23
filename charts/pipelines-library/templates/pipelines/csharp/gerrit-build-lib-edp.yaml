@@ -16,7 +16,7 @@ spec:
   description: "The Build pipeline for building {{ $framework }} library (semver versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -50,7 +50,7 @@ spec:
 
   tasks:
 
-{{- include "gerrit-build-start" $ | nindent 4 }}
+{{- include "gerrit-build-start" (dict "Values" $.Values "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -97,7 +97,7 @@ spec:
 
 {{- include "save-cache" $ | nindent 4 }}
 
-{{ include "build-pipeline-lib-end" . | nindent 4 }}
+{{ include "build-pipeline-lib-end" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ include "finally-block-semver" . | nindent 2 }}
 ---

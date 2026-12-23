@@ -14,7 +14,7 @@ spec:
   description: "The Review pipeline for building antora application with NPM"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -67,7 +67,7 @@ spec:
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: gerrit-notify
       taskRef:
@@ -80,7 +80,7 @@ spec:
           value: review --verified 0 --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
       workspaces:
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
 {{- include "helm-docs" $ | nindent 4 }}
 
@@ -132,7 +132,7 @@ spec:
 
 {{- include "save-cache" $ | nindent 4 }}
 
-{{ include "gerrit-review-vote" $ | nindent 2 }}
+{{ include "gerrit-review-vote" (dict "Values" $.Values "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 ---
 {{ end }}

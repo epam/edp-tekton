@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building Terraform infrastructure (semver versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -48,7 +48,7 @@ spec:
 
   tasks:
 
-{{- include "gerrit-build-start" . | nindent 4 }}
+{{- include "gerrit-build-start" (dict "Values" .Values "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -60,7 +60,7 @@ spec:
         - name: CODEBASEBRANCH_NAME
           value: $(params.CODEBASEBRANCH_NAME)
 
-{{- include "terraform-check-build-common" . | nindent 4 }}
+{{- include "terraform-check-build-common" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ include "finally-block-semver" . | nindent 2 }}
 

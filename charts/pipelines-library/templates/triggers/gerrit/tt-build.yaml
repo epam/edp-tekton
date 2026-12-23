@@ -87,7 +87,7 @@ spec:
                   requests:
                     storage: {{ .Values.tekton.workspaceSize }}
             subPath: codebase
-          - name: ssh-creds
+          - name: git-creds
             secret:
               secretName: gerrit-ciuser-sshkey
 {{ end }}

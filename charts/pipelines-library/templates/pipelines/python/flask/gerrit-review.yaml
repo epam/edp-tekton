@@ -15,7 +15,7 @@ spec:
   description: "The Review pipeline for building {{ $framework }}"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -48,7 +48,7 @@ spec:
       default: "."
   tasks:
 
-{{- include "gerrit-review-start" $ | nindent 4 }}
+{{- include "gerrit-review-start" (dict "Values" $.Values "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{- include "helm-docs" $ | nindent 4 }}
 
@@ -133,7 +133,7 @@ spec:
 
 {{- include "save-cache" $ | nindent 4 }}
 
-{{ include "gerrit-review-vote" $ | nindent 2 }}
+{{ include "gerrit-review-vote" (dict "Values" $.Values "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 ---
 {{- end }}

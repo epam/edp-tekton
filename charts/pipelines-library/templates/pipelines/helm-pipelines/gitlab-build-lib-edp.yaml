@@ -150,7 +150,7 @@ spec:
 
 {{ include "finally-block-semver" . | nindent 2 }}
 
-{{ include "gitlab-build-vote" . | nindent 4 }}
+{{ include "gitlab-build-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{ end }}
 {{ end }}

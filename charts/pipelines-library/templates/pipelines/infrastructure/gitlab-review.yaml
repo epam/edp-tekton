@@ -49,7 +49,7 @@ spec:
 
 {{- include "terraform-check-review-common" . | nindent 4 }}
 
-{{ include "gitlab-review-vote" . | nindent 2 }}
+{{ include "gitlab-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 {{ end }}
 {{ end }}

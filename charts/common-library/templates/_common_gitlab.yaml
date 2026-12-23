@@ -34,10 +34,6 @@
       value: "$(params.git-source-url)"
     - name: "REPO_FULL_NAME"
       value: "$(params.gitfullrepositoryname)"
-    - name: "GITLAB_TOKEN_SECRET_NAME"
-      value: ci-gitlab
-    - name: "GITLAB_TOKEN_SECRET_KEY"
-      value: token
     - name: "SHA"
       value: "$(tasks.fetch-repository.results.commit)"
     - name: "TARGET_URL"
@@ -46,6 +42,9 @@
       value: "Build Pipeline"
     - name: "DESCRIPTION"
       value: "IN PROGRESS"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: init-values
   taskRef:
@@ -73,10 +72,6 @@
       value: "$(params.git-source-url)"
     - name: "REPO_FULL_NAME"
       value: "$(params.gitfullrepositoryname)"
-    - name: "GITLAB_TOKEN_SECRET_NAME"
-      value: ci-gitlab
-    - name: "GITLAB_TOKEN_SECRET_KEY"
-      value: token
     - name: "SHA"
       value: "$(params.git-source-revision)"
     - name: "TARGET_URL"
@@ -85,6 +80,9 @@
       value: "Review Pipeline"
     - name: "DESCRIPTION"
       value: "IN PROGRESS"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
 
 - name: fetch-repository
   taskRef:
@@ -139,16 +137,15 @@ finally:
         value: "$(params.git-source-url)"
       - name: "REPO_FULL_NAME"
         value: "$(params.gitfullrepositoryname)"
-      - name: "GITLAB_TOKEN_SECRET_NAME"
-        value: ci-gitlab
-      - name: "GITLAB_TOKEN_SECRET_KEY"
-        value: token
       - name: "SHA"
         value: "$(params.git-source-revision)"
       - name: "TARGET_URL"
         value: $(params.pipelineUrl)
       - name: "CONTEXT"
         value: "Review Pipeline"
+    workspaces:
+      - name: git-creds
+        workspace: {{ include "git-creds-workspace" . }}
 {{- end -}}
 
 
@@ -164,14 +161,13 @@ finally:
       value: "$(params.git-source-url)"
     - name: "REPO_FULL_NAME"
       value: "$(params.gitfullrepositoryname)"
-    - name: "GITLAB_TOKEN_SECRET_NAME"
-      value: ci-gitlab
-    - name: "GITLAB_TOKEN_SECRET_KEY"
-      value: token
     - name: "SHA"
       value: "$(tasks.fetch-repository.results.commit)"
     - name: "TARGET_URL"
       value: $(params.pipelineUrl)
     - name: "CONTEXT"
       value: "Build Pipeline"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
 {{- end -}}

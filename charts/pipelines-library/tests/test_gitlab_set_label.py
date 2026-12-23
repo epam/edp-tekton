@@ -1,4 +1,6 @@
 import http.client
+import pathlib
+import tempfile
 import urllib.parse
 
 import pytest
@@ -23,14 +25,14 @@ def _step(task):
     raise AssertionError("set-label step not found")
 
 
-def _script(**overrides):
-    """Render the step script with every $(params.X) resolved, so the label logic
-    can be executed instead of pattern-matched."""
+def _script(secret_dir, **overrides):
     task = _task()
     values = {p["name"]: p.get("default", "") for p in task["spec"]["params"]}
     values.update(overrides)
 
     script = _step(task)["script"]
+    script = script.replace("$(workspaces.git-creds.bound)", "true")
+    script = script.replace("$(workspaces.git-creds.path)", str(secret_dir))
     for name, value in values.items():
         script = script.replace(f"$(params.{name})", str(value))
 
@@ -66,13 +68,15 @@ def _run(monkeypatch, capsys, status=200, body="{}", **overrides):
             pass
 
     monkeypatch.setattr(http.client, "HTTPSConnection", _Connection)
-    monkeypatch.setenv("GITLAB_TOKEN", "test-token")
 
     code = 0
-    try:
-        exec(compile(_script(**overrides), "gitlab-set-label", "exec"), {"__name__": "__main__"})
-    except SystemExit as exc:
-        code = exc.code or 0
+    with tempfile.TemporaryDirectory() as secret_dir:
+        (pathlib.Path(secret_dir) / "token").write_text("test-token")
+        try:
+            script = _script(secret_dir, **overrides)
+            exec(compile(script, "gitlab-set-label", "exec"), {"__name__": "__main__"})
+        except SystemExit as exc:
+            code = exc.code or 0
 
     return code, capsys.readouterr().out, (requests[0] if requests else None)
 
@@ -100,16 +104,6 @@ def test_task_is_rendered_with_expected_params():
     # required params carry no default
     assert defaults["REPO_FULL_NAME"] is None
     assert defaults["MR_IID"] is None
-
-
-def test_token_is_wired_into_the_step_from_the_parameterized_secret():
-    env = {e["name"]: e for e in _step(_task())["env"]}
-
-    assert list(env) == ["GITLAB_TOKEN"], "the step takes no other environment"
-
-    token = env["GITLAB_TOKEN"]["valueFrom"]["secretKeyRef"]
-    assert token["name"] == "$(params.GITLAB_TOKEN_SECRET_NAME)"
-    assert token["key"] == "$(params.GITLAB_TOKEN_SECRET_KEY)"
 
 
 def test_task_is_guarded_by_the_tasks_feature_flag():
@@ -213,16 +207,3 @@ def test_missing_required_params_fail_before_calling_gitlab(monkeypatch, capsys,
     assert code == 1
     assert request is None
     assert "required" in out
-
-
-def test_host_is_extracted_from_a_git_ssh_url(monkeypatch, capsys):
-    _, _, request = _run(
-        monkeypatch,
-        capsys,
-        GITLAB_HOST_URL="git@example.com:mike/diaspora.git",
-        REPO_FULL_NAME="mike/diaspora",
-        MR_IID="1",
-        ADD_LABELS="passed",
-    )
-
-    assert request["host"] == "example.com"

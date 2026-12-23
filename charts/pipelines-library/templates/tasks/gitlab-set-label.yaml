@@ -44,11 +44,24 @@ spec:
 
     Labels that do not exist yet are created by GitLab on first use, with a
     colour it picks. Set deliberate colours once per project, out of band.
+  workspaces:
+    - name: git-creds
+      description: |
+        The GitServer secret. The token is read from the key `token`.
+        Not bound: the token comes from GITLAB_TOKEN_SECRET_NAME.
+      optional: true
+  volumes:
+    - name: gitlabtoken
+      secret:
+        secretName: $(params.GITLAB_TOKEN_SECRET_NAME)
+        optional: true
   params:
     - name: GITLAB_HOST_URL
       description: |
-        The GitLab host, adjust this if you run a GitLab enterprise. In KRCI we use git_ssh_url
-        value from the event payload, format: "git@example.com:mike/diaspora.git"
+        The GitLab host or a clone URL of the repository: "https://host[:port]/path.git",
+        "ssh://git@host[:port]/path" or "git@host:path.git".
+        API port: the port of an HTTPS URL, 443 for an SSH URL. A GitServer with
+        another httpsPort needs secretRef.
       default: "gitlab.com"
       type: string
     - name: API_PATH_PREFIX
@@ -62,7 +75,8 @@ spec:
       type: string
     - name: GITLAB_TOKEN_SECRET_NAME
       description: |
-        The name of the kubernetes secret that contains the GitLab token, default: gitlab-api-secret
+        Secret with the GitLab token, used when the workspace git-creds is not
+        bound. Default: gitlab-api-secret
       type: string
       default: gitlab-api-secret
     - name: GITLAB_TOKEN_SECRET_KEY
@@ -99,6 +113,9 @@ spec:
   steps:
     - name: set-label
       image: registry.access.redhat.com/ubi8/python-312@sha256:2ac5116117efc24673ab482d020398e38b726bcf434983f69968ca805d9f0638
+      volumeMounts:
+        - name: gitlabtoken
+          mountPath: /etc/gitlab-set-label
       script: |
         #!/usr/libexec/platform-python
 
@@ -108,8 +125,9 @@ spec:
         import http.client
         import urllib.parse
 
-        GITLAB_TOKEN = os.getenv("GITLAB_TOKEN")
-        GITLAB_HOST_URL = "ssh://$(params.GITLAB_HOST_URL)"
+        {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
         API_PATH_PREFIX = "$(params.API_PATH_PREFIX)"
         REPO_FULL_NAME = "$(params.REPO_FULL_NAME)"
         MR_IID = "$(params.MR_IID)"
@@ -133,6 +151,11 @@ spec:
             print("Neither ADD_LABELS nor REMOVE_LABELS is set, nothing to do")
             sys.exit(0)
 
+        GITLAB_TOKEN = read_token(
+            "$(workspaces.git-creds.bound)", "$(workspaces.git-creds.path)",
+            "/etc/gitlab-set-label/$(params.GITLAB_TOKEN_SECRET_KEY)")
+        GITLAB_HOST = source_host("GITLAB_HOST_URL", "$(params.GITLAB_HOST_URL)")
+
         headers = {
             "User-Agent": "TektonCD, the peaceful cat",
             "Authorization": f"Bearer {GITLAB_TOKEN}",
@@ -152,13 +175,9 @@ spec:
 
         api_url = f"{API_PATH_PREFIX}/projects/{URLENCODED_REPO_NAME}/merge_requests/{MR_IID}?{encoded_params}"
 
-        # we need to adapt to KRCI approach and extract the host from the git_ssh_url
-        # which is in the format: git@example.com:mike/diaspora.git
-        GITLAB_HOST_URL = urllib.parse.urlparse(GITLAB_HOST_URL).hostname
+        print(f"PUT to {GITLAB_HOST}{api_url}")
 
-        print(f"PUT to {GITLAB_HOST_URL}{api_url}")
-
-        conn = http.client.HTTPSConnection(GITLAB_HOST_URL)
+        conn = http.client.HTTPSConnection(GITLAB_HOST)
         try:
             conn.request("PUT", api_url, headers=headers)
 
@@ -179,11 +198,4 @@ spec:
             )
         finally:
             conn.close()
-
-      env:
-        - name: GITLAB_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: $(params.GITLAB_TOKEN_SECRET_NAME)
-              key: $(params.GITLAB_TOKEN_SECRET_KEY)
 {{ end }}

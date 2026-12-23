@@ -1,11 +1,9 @@
 import json
-import os
-import subprocess
-import sys
 
 import pytest
 
 from .helpers import helm_template
+from .task_script import run_script, secret_mounts
 
 CONFIG = """
 global:
@@ -15,38 +13,6 @@ global:
 
 FALLBACK_MOUNT = "/etc/github-set-status"
 TOKEN = "ghs-fake-token"
-
-# Records the request of the task script instead of sending it.
-RUNNER = """
-import http.client, json, os, runpy, sys
-
-class Response:
-    status = int(os.environ.get("FAKE_STATUS", "201"))
-
-    def read(self):
-        return b'{"message": "fake"}'
-
-def connection(scheme):
-    class Connection:
-        def __init__(self, host):
-            self.host = host
-
-        def request(self, method, url, body=None, headers=None):
-            with open(os.environ["REQUEST_LOG"], "a") as log:
-                log.write(json.dumps({
-                    "scheme": scheme, "host": self.host, "method": method,
-                    "url": url, "headers": headers,
-                }) + "\\n")
-
-        def getresponse(self):
-            return Response()
-
-    return Connection
-
-http.client.HTTPSConnection = connection("https")
-http.client.HTTPConnection = connection("http")
-runpy.run_path(sys.argv[1], run_name="__main__")
-"""
 
 
 @pytest.fixture(scope="module")
@@ -59,13 +25,7 @@ def _run(rendered, tmp_path, workspace=None, fallback=None, status=201, **params
     spec = rendered["task"]["github-set-status"]["spec"]
     step = spec["steps"][0]
 
-    mounts = {}
-    for name, files in (("workspace", workspace), ("fallback", fallback)):
-        mounts[name] = tmp_path / name
-        if files is not None:
-            mounts[name].mkdir()
-            for key, value in files.items():
-                (mounts[name] / key).write_text(value)
+    mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
 
     values = {f"params.{p['name']}": p.get("default", "") for p in spec["params"]}
     values.update({"params.REPO_FULL_NAME": "org/app", "params.SHA": "aa922fe4",
@@ -79,21 +39,8 @@ def _run(rendered, tmp_path, workspace=None, fallback=None, status=201, **params
             text = text.replace(f"$({name})", value)
         return text.replace(FALLBACK_MOUNT, str(mounts["fallback"]))
 
-    env = {"PATH": os.environ["PATH"], "REQUEST_LOG": str(tmp_path / "requests"),
-           "FAKE_STATUS": str(status)}
-    env.update({e["name"]: resolve(e["value"]) for e in step["env"] if "value" in e})
-    script = resolve(step["script"])
-    assert "$(" not in script
-    (tmp_path / "script.py").write_text(script)
-    (tmp_path / "runner.py").write_text(RUNNER)
-
-    result = subprocess.run(
-        [sys.executable, str(tmp_path / "runner.py"), str(tmp_path / "script.py")],
-        env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30,
-    )
-    log = tmp_path / "requests"
-    requests = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
-    return result.returncode, result.stdout, requests
+    env = {e["name"]: resolve(e["value"]) for e in step["env"] if "value" in e}
+    return run_script(tmp_path, resolve(step["script"]), env, status)
 
 
 def test_token_is_read_from_the_workspace_file(rendered, tmp_path):

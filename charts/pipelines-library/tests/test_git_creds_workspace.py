@@ -20,7 +20,9 @@ HELPERS = [
     "github-review-start",
     "github-review-vote",
     "gitlab-build-start",
+    "gitlab-build-vote",
     "gitlab-review-start",
+    "gitlab-review-vote",
     "helm-library-review-common",
     "opa-build-common",
     "terraform-check-build-common",
@@ -94,6 +96,21 @@ def test_hack_and_guide_have_no_ssh_creds():
     fixed = [str(f) for f in files if "ssh-creds" in f.read_text()]
 
     assert fixed == []
+
+
+@pytest.mark.parametrize("vcs", ["github", "gitlab"])
+def test_scaffolded_review_pipeline_binds_git_creds_to_the_status_task(tmp_path, vcs):
+    script = Path("./hack/onboarding-component.sh").resolve()
+    result = subprocess.run(
+        ["bash", str(script), "--name", "demo", "--vcs", vcs, "--type", "review"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    pipeline = (tmp_path / "charts/pipelines-library/templates/pipelines/demo.yaml").read_text()
+    status_task = pipeline.split(f"name: {vcs}-set-status")[1].split("    - name: fetch-repository")[0]
+
+    assert f"ci-{vcs}" not in pipeline
+    assert "workspace: git-creds" in status_task
 
 
 def test_rendered_chart_has_no_ssh_creds():

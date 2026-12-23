@@ -499,10 +499,6 @@ task_gitlab_set_status() {
           value: "$(params.git-source-url)"
         - name: "REPO_FULL_NAME"
           value: "$(params.gitfullrepositoryname)"
-        - name: "GITLAB_TOKEN_SECRET_NAME"
-          value: ci-gitlab
-        - name: "GITLAB_TOKEN_SECRET_KEY"
-          value: token
         - name: "SHA"
           value: "$(params.git-source-revision)"
         - name: "TARGET_URL"
@@ -511,6 +507,9 @@ task_gitlab_set_status() {
           value: "Review Pipeline"
         - name: "DESCRIPTION"
           value: "Managed by KubeRocketCI. Run with Tekton"
+      workspaces:
+        - name: git-creds
+          workspace: git-creds
 BLOCK
 )"
 }
@@ -614,7 +613,7 @@ add_pipeline() {
         task_get_version
         task_git_tag
         task_update_cbis
-        VOTE_INCLUDE='{{ include "gitlab-build-vote" . | nindent 2 }}'
+        VOTE_INCLUDE='{{ include "gitlab-build-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}'
         ;;
       bitbucket)
         TEMPLATE="bitbucket-build-template"
@@ -695,7 +694,7 @@ add_pipeline() {
         task_fetch_repo "report-pipeline-start-to-gitlab"
         task_check_chart_name
         task_helm_docs_default
-        VOTE_INCLUDE='{{ include "gitlab-review-vote" . | nindent 2 }}'
+        VOTE_INCLUDE='{{ include "gitlab-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}'
         ;;
     esac
   fi

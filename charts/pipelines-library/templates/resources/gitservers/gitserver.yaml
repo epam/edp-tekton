@@ -1,5 +1,12 @@
 {{- range $name, $server := .Values.gitServers }}
 {{- if has $server.gitProvider $.Values.global.gitProviders }}
+{{- if and (eq $server.gitProvider "github") (not ($server.secretRef | default dict).name) }}
+{{- fail (printf "gitServers.%s: a GitHub GitServer requires secretRef.name. See the upgrade guide: https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18" $name) }}
+{{- end }}
+{{- /* HTTPS Git needs the raw token, the Bitbucket API calls need base64 of email:token. One key holds one of them. */}}
+{{- if and (eq $server.gitProvider "bitbucket") (hasKey $server "secretRef") }}
+{{- fail (printf "gitServers.%s: secretRef is not supported with gitProvider bitbucket: use nameSshKeySecret" $name) }}
+{{- end }}
 apiVersion: v2.edp.epam.com/v1
 kind: GitServer
 metadata:
@@ -13,10 +20,15 @@ metadata:
 spec:
   gitHost: {{ $server.host }}
   gitProvider: {{ $server.gitProvider }}
-  gitUser: {{ dig "gitUser" "git" $server }}
   httpsPort: {{ dig "httpsPort" "443" $server }}
-  nameSshKeySecret: {{ default (printf "ci-%s" $server.gitProvider | quote) $server.nameSshKeySecret }}
+  {{- if hasKey $server "secretRef" }}
+  secretRef:
+    name: {{ include "edp-tekton.gitServerSecretName" $server }}
+  {{- else }}
+  gitUser: {{ dig "gitUser" "git" $server }}
+  nameSshKeySecret: {{ include "edp-tekton.gitServerSecretName" $server }}
   sshPort: {{ dig "sshPort" "22" $server }}
+  {{- end }}
   skipWebhookSSLVerification: {{ $server.webhook.skipWebhookSSLVerification }}
   {{- if and (not (eq "gerrit" $server.gitProvider)) ($server.webhook.url) }}
   webhookUrl: {{ $server.webhook.url | quote }}

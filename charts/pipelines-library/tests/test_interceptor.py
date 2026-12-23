@@ -97,11 +97,11 @@ gitServers:
 def test_interceptor_grants_the_secret_named_by_the_rendered_git_server():
     # Pins the Role to the CR it authorises by comparing the two rendered
     # objects, so the rule cannot drift away from gitserver.yaml unnoticed.
-    r = helm_template(git_server_config("my-github", "github", "github.com"))
+    r = helm_template(git_server_config("my-gitlab", "gitlab", "gitlab.com"))
 
     assert_no_unrestricted_secret_rule(r)
-    cr_secret = r["gitserver"]["my-github"]["spec"]["nameSshKeySecret"]
-    assert cr_secret == "ci-github"
+    cr_secret = r["gitserver"]["my-gitlab"]["spec"]["nameSshKeySecret"]
+    assert cr_secret == "ci-gitlab"
     assert cr_secret in granted_secret_names(r)
 
 
@@ -122,7 +122,7 @@ def test_interceptor_ignores_git_server_whose_provider_is_disabled():
     # granting its secret would hand out access no component can use.
     r = helm_template(
         git_server_config(
-            "my-github", "github", "github.com", secret="unused-token", providers=["gerrit"]
+            "my-gitlab", "gitlab", "gitlab.com", secret="unused-token", providers=["gerrit"]
         )
     )
 

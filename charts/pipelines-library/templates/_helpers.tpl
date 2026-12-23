@@ -308,19 +308,27 @@ body.action in ['opened', 'synchronize', 'created']
 {{- end -}}
 
 {{/*
-Secret names held by GitServer.spec.nameSshKeySecret, as a JSON array.
+hasKey, not a truth test: a secretRef with an empty value must fail the render,
+not fall back to ci-<provider>.
+*/}}
+{{- define "edp-tekton.gitServerSecretName" -}}
+{{- if hasKey . "secretRef" -}}
+{{- required "gitServers: secretRef.name is required" (.secretRef | default dict).name -}}
+{{- else -}}
+{{- default (printf "ci-%s" .gitProvider) .nameSshKeySecret -}}
+{{- end -}}
+{{- end -}}
 
-The chart branch must stay identical to the expression in
-templates/resources/gitservers/gitserver.yaml, or RBAC silently stops matching
-the CR it authorises. The provider branch mirrors the names the portal derives
-for GitServers it creates itself.
+{{/*
+ci-<provider> and gerrit-ciuser-sshkey are the names that the portal derives for
+its GitServers.
 */}}
 {{- define "edp-tekton.gitServerSecretNames" -}}
 {{- $names := list -}}
 {{- $providers := .Values.global.gitProviders | default list -}}
 {{- range $name, $server := .Values.gitServers -}}
 {{- if has $server.gitProvider $providers -}}
-{{- $names = append $names (default (printf "ci-%s" $server.gitProvider) $server.nameSshKeySecret) -}}
+{{- $names = append $names (include "edp-tekton.gitServerSecretName" $server) -}}
 {{- end -}}
 {{- end -}}
 {{- range $provider := $providers -}}
@@ -329,6 +337,7 @@ for GitServers it creates itself.
 {{- $names = append $names "gerrit-ciuser-sshkey" -}}
 {{- end -}}
 {{- end -}}
+{{- $names = concat $names (.Values.extraGitServerSecretNames | default list) -}}
 {{- $names | uniq | sortAlpha | toJson -}}
 {{- end -}}
 

@@ -94,6 +94,8 @@ gitServers:
   my-github:
     gitProvider: github
     host: github.com
+    secretRef:
+      name: ci-github-app
     quickLink:
       enabled: true
     webhook:
@@ -225,6 +227,8 @@ gitServers:
   my-github:
     gitProvider: github
     host: github.com
+    secretRef:
+      name: ci-github-app
     quickLink:
       enabled: true
     webhook:
@@ -356,6 +360,8 @@ gitServers:
   my-github:
     gitProvider: github
     host: github.com
+    secretRef:
+      name: ci-github-app
     quickLink:
       enabled: true
     webhook:

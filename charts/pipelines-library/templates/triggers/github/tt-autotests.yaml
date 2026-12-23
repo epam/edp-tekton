@@ -21,7 +21,7 @@ spec:
       spec:
         params:
           - name: git-source-url
-            value: "git@github.com:<org-or-account-name>/autotests.git"
+            value: "https://github.com/<org-or-account-name>/autotests.git"
           - name: git-source-revision
             value: "main"
           - name: makefile-target

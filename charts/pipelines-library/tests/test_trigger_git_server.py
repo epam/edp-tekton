@@ -139,6 +139,12 @@ def test_secret_param_has_no_default(rendered, provider, name):
     assert "default" not in param
 
 
+def test_github_autotests_sample_url_is_https(rendered):
+    run = pipeline_run(rendered["triggertemplate"]["github-run-autotests"], {"gitSecretName": "team-a-app"})
+
+    assert source_url(run) == "https://github.com/<org-or-account-name>/autotests.git"
+
+
 def test_trigger_resources_have_no_fixed_secret_name(rendered):
     fixed = [
         f"{kind}/{name}"

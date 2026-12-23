@@ -3,6 +3,7 @@ package gitlab
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -19,6 +20,16 @@ import (
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/gitserver"
 )
+
+const testWebhookSecret = "webhook-secret"
+
+func signedWebhook(body []byte) gitserver.Webhook {
+	return gitserver.Webhook{
+		Provider: event_processor.GitProviderGitLab,
+		Header:   http.Header{"X-Gitlab-Token": {testWebhookSecret}},
+		Body:     body,
+	}
+}
 
 // createTestCodebase creates a test codebase for GitLab testing.
 func createTestCodebase() *codebaseApi.Codebase {
@@ -49,7 +60,7 @@ func withGitServer(objects []client.Object) []client.Object {
 		},
 		&corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "ci-gitlab", Namespace: "default"},
-			Data:       map[string][]byte{"token": []byte("gl-token")},
+			Data:       map[string][]byte{"token": []byte("gl-token"), "secretString": []byte(testWebhookSecret)},
 		},
 	)
 }
@@ -235,7 +246,7 @@ func TestGitLabEventProcessor_processMergeEvent(t *testing.T) {
 				zap.NewNop().Sugar(),
 			)
 
-			got, err := p.processMergeEvent(context.Background(), body, "default")
+			got, err := p.processMergeEvent(context.Background(), signedWebhook(body), "default")
 
 			tt.wantErr(t, err)
 			assert.Equal(t, withWantGitServer(tt.want), got)
@@ -419,7 +430,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 			},
 		},
 		{
-			name: "note not on a merge request is skipped without a codebase",
+			name: "note not on a merge request is skipped",
 			args: args{
 				body: event_processor.GitLabCommentEvent{
 					Project: event_processor.GitLabProject{
@@ -427,7 +438,8 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 					},
 				},
 			},
-			wantErr: require.NoError,
+			kubeObjects: []client.Object{createTestCodebase()},
+			wantErr:     require.NoError,
 			want: &event_processor.EventInfo{
 				GitProvider: event_processor.GitProviderGitLab,
 				RepoPath:    "/o/r",
@@ -475,7 +487,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 				zap.NewNop().Sugar(),
 			)
 
-			got, err := p.processCommentEvent(context.Background(), body, "default")
+			got, err := p.processCommentEvent(context.Background(), signedWebhook(body), "default")
 
 			tt.wantErr(t, err)
 			assert.Equal(t, withWantGitServer(tt.want), got)
@@ -613,7 +625,7 @@ func TestGitLabEventProcessor_Process(t *testing.T) {
 				zap.NewNop().Sugar(),
 			)
 
-			got, err := p.Process(context.Background(), body, "default", tt.args.eventType)
+			got, err := p.Process(context.Background(), signedWebhook(body).Header, body, "default", tt.args.eventType)
 
 			tt.wantErr(t, err)
 			assert.Equal(t, withWantGitServer(tt.want), got)

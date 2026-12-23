@@ -318,7 +318,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 				fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(tt.kubeObjects, gitServer)...).Build(),
 				zap.NewNop().Sugar(),
 			)
-			got, err := p.Process(context.Background(), body, "default", "")
+			got, err := p.Process(context.Background(), nil, body, "default", "")
 
 			tt.wantErr(t, err)
 

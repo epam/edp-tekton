@@ -2,6 +2,9 @@ package github
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -24,6 +27,15 @@ import (
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/gitserver"
 )
+
+const testWebhookSecret = "webhook-secret"
+
+func signedHeader(body []byte, secret string) http.Header {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+
+	return http.Header{"X-Hub-Signature-256": {"sha256=" + hex.EncodeToString(mac.Sum(nil))}}
+}
 
 // createTestKubeObjects creates common Kubernetes objects for GitHub testing.
 func createTestKubeObjects() []client.Object {
@@ -57,13 +69,13 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Data: map[string][]byte{
-				"token": []byte("ssh-privatekey"),
+				"token":        []byte("ssh-privatekey"),
+				"secretString": []byte(testWebhookSecret),
 			},
 		},
 	}
 }
 
-// mockGitHubPullRequestAPI creates a mock HTTP server for GitHub pull request API calls.
 func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventInfo {
 	if want == nil || want.Codebase == nil {
 		return want
@@ -81,6 +93,7 @@ func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventIn
 	return want
 }
 
+// mockGitHubPullRequestAPI creates a mock HTTP server for GitHub pull request API calls.
 func mockGitHubPullRequestAPI(
 	t *testing.T,
 	owner string,
@@ -651,6 +664,7 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 						Name:      "ssh-key-secret",
 						Namespace: "default",
 					},
+					Data: map[string][]byte{"secretString": []byte(testWebhookSecret)},
 				},
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
@@ -861,8 +875,9 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 					},
 				},
 			},
-			mockhttp: mockGitHubNoRequests,
-			wantErr:  require.NoError,
+			mockhttp:    mockGitHubNoRequests,
+			kubeObjects: createTestKubeObjects(),
+			wantErr:     require.NoError,
 			want: &event_processor.EventInfo{
 				GitProvider: event_processor.GitProviderGitHub,
 				RepoPath:    "/o/r",
@@ -882,7 +897,10 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 				body []byte,
 				namespace string,
 			) (*event_processor.EventInfo, error) {
-				return p.Process(ctx, body, namespace, event_processor.GitHubEventTypeCommentAdded)
+				return p.Process(
+					ctx, signedHeader(body, testWebhookSecret), body, namespace,
+					event_processor.GitHubEventTypeCommentAdded,
+				)
 			},
 		)
 	}
@@ -977,7 +995,8 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						"token": []byte("ssh-privatekey"),
+						"token":        []byte("ssh-privatekey"),
+						"secretString": []byte(testWebhookSecret),
 					},
 				},
 			},
@@ -1075,7 +1094,8 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						"token": []byte("ssh-privatekey"),
+						"token":        []byte("ssh-privatekey"),
+						"secretString": []byte(testWebhookSecret),
 					},
 				},
 			},
@@ -1206,7 +1226,7 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 				body []byte,
 				namespace string,
 			) (*event_processor.EventInfo, error) {
-				return p.Process(ctx, body, namespace, "pull_request")
+				return p.Process(ctx, signedHeader(body, testWebhookSecret), body, namespace, "pull_request")
 			},
 		)
 	}
@@ -1308,7 +1328,8 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						"token": []byte("ssh-privatekey"),
+						"token":        []byte("ssh-privatekey"),
+						"secretString": []byte(testWebhookSecret),
 					},
 				},
 			},
@@ -1365,7 +1386,8 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 			mockhttp: func(t *testing.T) (URL string, teardown func()) {
 				return "", func() {}
 			},
-			wantErr: require.NoError,
+			kubeObjects: createTestKubeObjects(),
+			wantErr:     require.NoError,
 			want: &event_processor.EventInfo{
 				GitProvider: event_processor.GitProviderGitHub,
 				RepoPath:    "/o/r",
@@ -1400,7 +1422,9 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 			body, err := json.Marshal(tt.args.body)
 			require.NoError(t, err)
 
-			got, err := p.Process(context.Background(), body, "default", tt.args.eventType)
+			got, err := p.Process(
+				context.Background(), signedHeader(body, testWebhookSecret), body, "default", tt.args.eventType,
+			)
 			tt.wantErr(t, err)
 			assert.Equal(t, withWantGitServer(tt.want), got)
 		})

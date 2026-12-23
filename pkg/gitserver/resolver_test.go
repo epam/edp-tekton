@@ -3,6 +3,7 @@ package gitserver
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"testing"
 
@@ -16,9 +17,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
+
+	"github.com/epam/edp-tekton/pkg/gitserver/signature"
 )
 
-const testNamespace = "krci"
+const (
+	testNamespace     = "krci"
+	testWebhookSecret = "webhook-secret"
+	// emptyObjectSignature is the HMAC-SHA256 of "{}" with testWebhookSecret.
+	emptyObjectSignature = "sha256=38d7951cd02eab1b54d0e0e4257c279d640620961e1c438188bc252f3c6732db"
+)
 
 func newResolver(t *testing.T, objects ...ctrlClient.Object) *Resolver {
 	t.Helper()
@@ -67,7 +75,15 @@ func secretRefGitServer() *codebaseApi.GitServer {
 func tokenSecret(name, token string) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: testNamespace},
-		Data:       map[string][]byte{"token": []byte(token)},
+		Data:       map[string][]byte{"token": []byte(token), "secretString": []byte(testWebhookSecret)},
+	}
+}
+
+func gitHubWebhook(body string) Webhook {
+	return Webhook{
+		Provider: codebaseApi.GitProviderGithub,
+		Header:   http.Header{"X-Hub-Signature-256": {emptyObjectSignature}},
+		Body:     []byte(body),
 	}
 }
 
@@ -119,7 +135,9 @@ func TestResolver_SecretField(t *testing.T) {
 			assert.Equal(t, "my-app", byCodebase.Codebase.Name)
 			assert.Equal(t, &tt.want, byCodebase.GitServer)
 
-			byRepository, err := resolver.ResolveRepository(context.Background(), testNamespace, "/org/my-app")
+			byRepository, err := resolver.ResolveRepository(
+				context.Background(), testNamespace, "/org/my-app", gitHubWebhook("{}"),
+			)
 			require.NoError(t, err)
 			assert.Equal(t, "my-app", byRepository.Codebase.Name)
 			assert.Equal(t, &tt.want, byRepository.GitServer)
@@ -212,7 +230,7 @@ func TestResolver_GerritResolvesWithoutSecret(t *testing.T) {
 	}
 
 	resolution, err := newResolver(t, codebase, gitServer).
-		ResolveRepository(context.Background(), testNamespace, "/my-app")
+		ResolveRepository(context.Background(), testNamespace, "/my-app", Webhook{Provider: codebaseApi.GitProviderGerrit})
 	require.NoError(t, err)
 
 	assert.Equal(t, &Info{
@@ -306,7 +324,9 @@ func TestResolver_ResolveRepositoryErrors(t *testing.T) {
 	t.Run("no codebase for the repository", func(t *testing.T) {
 		t.Parallel()
 
-		_, err := newResolver(t, testCodebase()).ResolveRepository(context.Background(), testNamespace, "/org/other")
+		_, err := newResolver(t, testCodebase()).ResolveRepository(
+			context.Background(), testNamespace, "/org/other", gitHubWebhook("{}"),
+		)
 		require.ErrorContains(t, err, "codebase with repository path /org/other not found")
 	})
 
@@ -314,7 +334,135 @@ func TestResolver_ResolveRepositoryErrors(t *testing.T) {
 		t.Parallel()
 
 		_, err := newResolver(t, testCodebase(), secretRefGitServer()).
-			ResolveRepository(context.Background(), testNamespace, "/org/my-app")
+			ResolveRepository(
+				context.Background(), testNamespace, "/org/my-app", gitHubWebhook("{}"),
+			)
 		require.ErrorContains(t, err, "failed to get GitServer secret ci-github-app:")
 	})
+}
+
+type countingReader struct {
+	ctrlClient.Reader
+	reads int
+}
+
+func (r *countingReader) Get(
+	ctx context.Context, key ctrlClient.ObjectKey, obj ctrlClient.Object, opts ...ctrlClient.GetOption,
+) error {
+	r.reads++
+
+	return r.Reader.Get(ctx, key, obj, opts...)
+}
+
+func (r *countingReader) List(ctx context.Context, list ctrlClient.ObjectList, opts ...ctrlClient.ListOption) error {
+	r.reads++
+
+	return r.Reader.List(ctx, list, opts...)
+}
+
+func TestResolver_ResolveRepositoryRejectsUnsignedWebhookWithoutReads(t *testing.T) {
+	t.Parallel()
+
+	for _, provider := range []string{
+		codebaseApi.GitProviderGithub,
+		codebaseApi.GitProviderGitlab,
+		codebaseApi.GitProviderBitbucket,
+	} {
+		t.Run(provider, func(t *testing.T) {
+			t.Parallel()
+
+			gitServer := secretRefGitServer()
+			gitServer.Spec.GitProvider = provider
+
+			resolver := newResolver(t, testCodebase(), gitServer, tokenSecret("ci-github-app", "token"))
+			reader := &countingReader{Reader: resolver.reader}
+			resolver.reader = reader
+
+			resolution, err := resolver.ResolveRepository(
+				context.Background(), testNamespace, "/org/my-app", Webhook{Provider: provider, Body: []byte("{}")},
+			)
+			require.ErrorIs(t, err, signature.ErrMissingHeader)
+			assert.Nil(t, resolution)
+			assert.Zero(t, reader.reads, "Kubernetes API reads")
+		})
+	}
+}
+
+func TestResolver_ResolveRepositoryChecksWebhook(t *testing.T) {
+	t.Parallel()
+
+	withoutWebhookSecret := tokenSecret("ci-github-app", "ghs-token")
+	delete(withoutWebhookSecret.Data, "secretString")
+
+	emptyWebhookSecret := tokenSecret("ci-github-app", "ghs-token")
+	emptyWebhookSecret.Data["secretString"] = nil
+
+	gerritWebhook := gitHubWebhook("{}")
+	gerritWebhook.Provider = codebaseApi.GitProviderGerrit
+
+	noProvider := gitHubWebhook("{}")
+	noProvider.Provider = ""
+
+	tests := []struct {
+		name    string
+		webhook Webhook
+		secret  *corev1.Secret
+		wantErr string
+	}{
+		{
+			name:    "wrong signature",
+			webhook: gitHubWebhook("{} "),
+			secret:  tokenSecret("ci-github-app", "ghs-token"),
+			wantErr: "failed to check the webhook with key secretString of GitServer secret ci-github-app",
+		},
+		{
+			name:    "missing header",
+			webhook: Webhook{Provider: codebaseApi.GitProviderGithub, Body: []byte("{}")},
+			secret:  tokenSecret("ci-github-app", "ghs-token"),
+			wantErr: "webhook signature header is missing",
+		},
+		{
+			name:    "missing secretString",
+			webhook: gitHubWebhook("{}"),
+			secret:  withoutWebhookSecret,
+			wantErr: "webhook secret is empty",
+		},
+		{
+			name:    "empty secretString",
+			webhook: gitHubWebhook("{}"),
+			secret:  emptyWebhookSecret,
+			wantErr: "webhook secret is empty",
+		},
+		{
+			name:    "webhook of another provider",
+			webhook: gerritWebhook,
+			secret:  tokenSecret("ci-github-app", "ghs-token"),
+			wantErr: `webhook provider "gerrit" does not match provider "github" of GitServer github`,
+		},
+		{
+			name:    "webhook without a provider",
+			webhook: noProvider,
+			secret:  tokenSecret("ci-github-app", "ghs-token"),
+			wantErr: `webhook signature is not supported for the git provider: ""`,
+		},
+		{
+			name:    "signature is checked before the token",
+			webhook: gitHubWebhook("{} "),
+			secret:  tokenSecret("ci-github-app", ""),
+			wantErr: "webhook signature does not match",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			resolution, err := newResolver(t, testCodebase(), secretRefGitServer(), tt.secret).
+				ResolveRepository(context.Background(), testNamespace, "/org/my-app", tt.webhook)
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.Nil(t, resolution)
+			assert.NotContains(t, err.Error(), testWebhookSecret)
+			assert.NotContains(t, err.Error(), "ghs-token")
+		})
+	}
 }

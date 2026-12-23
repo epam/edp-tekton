@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"go.uber.org/zap"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
@@ -25,24 +26,27 @@ func NewEventProcessor(ksClient ctrlClient.Reader, logger *zap.SugaredLogger) *E
 
 func (p *EventProcessor) Process(
 	ctx context.Context,
+	header http.Header,
 	body []byte,
 	ns, eventType string,
 ) (*event_processor.EventInfo, error) {
+	webhook := gitserver.Webhook{Provider: event_processor.GitProviderGitLab, Header: header, Body: body}
+
 	switch eventType {
 	case event_processor.GitLabEventTypeCommentAdded:
-		return p.processCommentEvent(ctx, body, ns)
+		return p.processCommentEvent(ctx, webhook, ns)
 	default:
-		return p.processMergeEvent(ctx, body, ns)
+		return p.processMergeEvent(ctx, webhook, ns)
 	}
 }
 
 func (p *EventProcessor) processMergeEvent(
 	ctx context.Context,
-	body []byte,
+	webhook gitserver.Webhook,
 	ns string,
 ) (*event_processor.EventInfo, error) {
 	gitLabEvent := &event_processor.GitLabMergeRequestsEvent{}
-	if err := json.Unmarshal(body, gitLabEvent); err != nil {
+	if err := json.Unmarshal(webhook.Body, gitLabEvent); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal GitLab event: %w", err)
 	}
 
@@ -56,7 +60,7 @@ func (p *EventProcessor) processMergeEvent(
 
 	repoPath := event_processor.ConvertRepositoryPath(gitLabEvent.Project.PathWithNamespace)
 
-	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath, webhook)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}
@@ -89,11 +93,11 @@ func (p *EventProcessor) processMergeEvent(
 
 func (p *EventProcessor) processCommentEvent(
 	ctx context.Context,
-	body []byte,
+	webhook gitserver.Webhook,
 	ns string,
 ) (*event_processor.EventInfo, error) {
 	gitLabEvent := &event_processor.GitLabCommentEvent{}
-	if err := json.Unmarshal(body, gitLabEvent); err != nil {
+	if err := json.Unmarshal(webhook.Body, gitLabEvent); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal GitLab event: %w", err)
 	}
 
@@ -103,6 +107,11 @@ func (p *EventProcessor) processCommentEvent(
 
 	repoPath := event_processor.ConvertRepositoryPath(gitLabEvent.Project.PathWithNamespace)
 
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath, webhook)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve repository: %w", err)
+	}
+
 	// TargetBranch is empty for a note that is not on a merge request.
 	if gitLabEvent.MergeRequest.TargetBranch == "" {
 		return &event_processor.EventInfo{
@@ -110,11 +119,6 @@ func (p *EventProcessor) processCommentEvent(
 			RepoPath:    repoPath,
 			Type:        event_processor.EventTypeReviewComment,
 		}, nil
-	}
-
-	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}
 
 	return &event_processor.EventInfo{

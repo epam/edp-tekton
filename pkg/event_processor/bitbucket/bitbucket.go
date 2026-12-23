@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/go-resty/resty/v2"
 	"go.uber.org/zap"
@@ -45,6 +46,7 @@ func NewEventProcessor(ksClient ctrlClient.Reader, options *EventProcessorOption
 
 func (p *EventProcessor) Process(
 	ctx context.Context,
+	header http.Header,
 	body []byte,
 	ns, eventType string,
 ) (*event_processor.EventInfo, error) {
@@ -63,7 +65,11 @@ func (p *EventProcessor) Process(
 
 	repoPath := event_processor.ConvertRepositoryPath(bitbucketEvent.Repository.FullName)
 
-	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath, gitserver.Webhook{
+		Provider: event_processor.GitProviderBitbucket,
+		Header:   header,
+		Body:     body,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}

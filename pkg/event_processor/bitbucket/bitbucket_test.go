@@ -2,6 +2,9 @@ package bitbucket
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -23,6 +26,15 @@ import (
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/gitserver"
 )
+
+const testWebhookSecret = "webhook-secret"
+
+func signedHeader(body []byte, secret string) http.Header {
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+
+	return http.Header{"X-Hub-Signature": {"sha256=" + hex.EncodeToString(mac.Sum(nil))}}
+}
 
 // createTestKubeObjects creates common Kubernetes objects for testing.
 func createTestKubeObjects() []client.Object {
@@ -56,7 +68,8 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Data: map[string][]byte{
-				"token": []byte("test-token"),
+				"token":        []byte("test-token"),
+				"secretString": []byte(testWebhookSecret),
 			},
 		},
 	}
@@ -321,7 +334,10 @@ func TestBitbucketEventProcessor_processCommentEvent(t *testing.T) {
 					RestyClient: resty.New().SetBaseURL(server.URL),
 				},
 			)
-			got, err := p.Process(context.Background(), body, "default", event_processor.BitbucketEventTypeCommentAdded)
+			got, err := p.Process(
+				context.Background(), signedHeader(body, testWebhookSecret), body, "default",
+				event_processor.BitbucketEventTypeCommentAdded,
+			)
 
 			tt.wantErr(t, err)
 			assert.Equal(t, withWantGitServer(tt.want), got)
@@ -686,7 +702,9 @@ func TestEventProcessor_processMergeEvent(t *testing.T) {
 					RestyClient: resty.New().SetBaseURL(server.URL),
 				},
 			)
-			got, err := p.Process(context.Background(), body, "default", tt.eventType)
+			got, err := p.Process(
+				context.Background(), signedHeader(body, testWebhookSecret), body, "default", tt.eventType,
+			)
 
 			tt.wantErr(t, err)
 			assert.Equal(t, withWantGitServer(tt.want), got)

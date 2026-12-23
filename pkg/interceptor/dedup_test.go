@@ -2,6 +2,7 @@ package interceptor
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -61,8 +62,8 @@ func reviewBranch(name, branchName string) *codebaseApi.CodebaseBranch {
 
 func bitbucketProcessor(build func(eventType string) *event_processor.EventInfo) *mocks.Processor {
 	proc := &mocks.Processor{}
-	proc.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
-		func(_ context.Context, _ []byte, _ string, eventType string) (*event_processor.EventInfo, error) {
+	proc.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
+		func(_ context.Context, _ http.Header, _ []byte, _ string, eventType string) (*event_processor.EventInfo, error) {
 			return build(eventType), nil
 		})
 

@@ -23,7 +23,7 @@ spec:
 
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
 
   params:
     - name: gitfullrepositoryname
@@ -61,7 +61,7 @@ spec:
 
   tasks:
 
-{{- include "gitlab-build-start" $ | nindent 4 }}
+{{- include "gitlab-build-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -126,7 +126,7 @@ spec:
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
 {{ include "finally-block-semver" . | nindent 2 }}
 

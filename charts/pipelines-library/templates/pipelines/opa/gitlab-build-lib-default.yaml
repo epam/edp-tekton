@@ -14,7 +14,7 @@ spec:
   description: "The Build pipeline for building OPA library (default versioning)"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     - name: gitfullrepositoryname
       description: "repository full name"
@@ -52,7 +52,7 @@ spec:
 
   tasks:
 
-{{- include "gitlab-build-start" . | nindent 4 }}
+{{- include "gitlab-build-start" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:
@@ -64,7 +64,7 @@ spec:
         - name: BRANCH_NAME
           value: $(params.targetBranch)
 
-{{- include "opa-build-common" . | nindent 4 }}
+{{- include "opa-build-common" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
   finally:
 

@@ -12,7 +12,7 @@ spec:
   description: "The Review pipeline for building Docker with Kaniko"
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
@@ -76,7 +76,7 @@ spec:
           workspace: shared-workspace
           subPath: source
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: dockerfile-lint
       taskRef:

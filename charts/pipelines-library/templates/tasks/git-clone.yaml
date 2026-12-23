@@ -29,10 +29,12 @@ spec:
     - name: ssh-directory
       optional: true
       description: |
-        A .ssh directory with private key, known_hosts, config, etc. Copied to
-        the user's home before git commands are executed. Used to authenticate
-        with the git remote when performing the clone. Binding a Secret to this
-        Workspace is strongly recommended over other volume types.
+        Credentials for the Git remote. The scheme of the `url` param selects the use:
+        - https: a Git credential helper reads the files `username` and `token` on
+          each Git call, only for the scheme, host and port of the URL. Nothing is copied.
+        - other: a .ssh directory with private key, known_hosts, config, etc. Copied
+          to the user's home before git commands are executed.
+        Binding a Secret to this Workspace is strongly recommended over other volume types.
     - name: basic-auth
       optional: true
       description: |
@@ -116,6 +118,8 @@ spec:
       description: The precise commit SHA that was fetched by this Task.
     - name: url
       description: The precise URL that was fetched by this Task.
+  volumes:
+    {{- include "edp-tekton.gitCustomCAVolume" . | nindent 4 }}
   steps:
     - name: clone
       image: "$(params.gitInitImage)"
@@ -166,9 +170,12 @@ spec:
         value: $(workspaces.ssl-ca-directory.bound)
       - name: WORKSPACE_SSL_CA_DIRECTORY_PATH
         value: $(workspaces.ssl-ca-directory.path)
+      volumeMounts:
+        {{- include "edp-tekton.gitCustomCAVolumeMount" . | nindent 8 }}
       script: |
         #!/usr/bin/env sh
         set -eu
+        {{- include "edp-tekton.gitAuthScript" . | nindent 8 }}
 
         if [ "${PARAM_VERBOSE}" = "true" ] ; then
           set -x
@@ -182,12 +189,7 @@ spec:
           chmod 400 "${PARAM_USER_HOME}/.gitconfig"
         fi
 
-        if [ "${WORKSPACE_SSH_DIRECTORY_BOUND}" = "true" ] ; then
-          cp -R "${WORKSPACE_SSH_DIRECTORY_PATH}" "${PARAM_USER_HOME}"/.ssh
-          chmod 700 "${PARAM_USER_HOME}"/.ssh
-          echo "" >> "${PARAM_USER_HOME}"/.ssh/id_rsa
-          chmod -R 400 "${PARAM_USER_HOME}"/.ssh/*
-        fi
+        setup_git_auth "${PARAM_URL}"
 
         if [ "${WORKSPACE_SSL_CA_DIRECTORY_BOUND}" = "true" ] ; then
            export GIT_SSL_CAPATH="${WORKSPACE_SSL_CA_DIRECTORY_PATH}"

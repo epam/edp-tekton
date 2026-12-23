@@ -125,7 +125,7 @@ spec:
             --labels app.edp.epam.com/codebase=" + autotestsList[count] + " \
             --labels app.edp.epam.com/branch=" + autotestsBranch[count] + " \
             --labels app.edp.epam.com/parentPipelineRun=" + parentPipelineName + " \
-            --workspace name=ssh-creds,secret=" + gitSecret[autotestsList[count]] + " \
+            --workspace name=git-creds,secret=" + gitSecret[autotestsList[count]] + " \
             --workspace name=shared-workspace,volumeClaimTemplateFile=/var/configmap/volumeclaimtemplate.yaml"
 
             result = subprocess.run(command, shell=True, capture_output=True, text=True)

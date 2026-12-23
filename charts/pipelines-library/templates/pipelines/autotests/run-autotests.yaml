@@ -15,7 +15,7 @@ spec:
     It supports custom base images and configurable Makefile targets for flexible test execution.
   workspaces:
     - name: shared-workspace
-    - name: ssh-creds
+    - name: git-creds
   params:
     - name: git-source-url
       default: "https://github.com/SergK/autotests.git"
@@ -43,7 +43,7 @@ spec:
         - name: output
           workspace: shared-workspace
         - name: ssh-directory
-          workspace: ssh-creds
+          workspace: git-creds
 
     - name: run-autotests
       taskRef:

@@ -9,11 +9,10 @@ import (
 
 	"github.com/google/go-github/v81/github"
 
+	"github.com/epam/edp-tekton/pkg/gitserver/githubapi"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/retry"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
-
-const publicHost = "github.com"
 
 // Provider posts report comments via the GitHub Issues comments API
 // (pull request conversation comments are issue comments).
@@ -21,20 +20,10 @@ type Provider struct {
 	client *github.Client
 }
 
-// New creates a GitHub provider. For hosts other than github.com the
-// GitHub Enterprise API prefix (/api/v3) is used.
 func New(host, token string) (*Provider, error) {
-	client := github.NewClient(nil).WithAuthToken(token)
-
-	if host != "" && host != publicHost {
-		baseURL := fmt.Sprintf("https://%s/api/v3/", host)
-
-		enterprise, err := client.WithEnterpriseURLs(baseURL, baseURL)
-		if err != nil {
-			return nil, fmt.Errorf("failed to configure GitHub Enterprise URL for host %q: %w", host, err)
-		}
-
-		client = enterprise
+	client, err := githubapi.NewClient(host, token)
+	if err != nil {
+		return nil, err
 	}
 
 	return &Provider{client: client}, nil

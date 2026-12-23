@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"
+	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -16,6 +17,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 // createTestCodebase creates a test codebase for GitLab testing.
@@ -27,8 +29,46 @@ func createTestCodebase() *codebaseApi.Codebase {
 		},
 		Spec: codebaseApi.CodebaseSpec{
 			GitUrlPath: "/o/r",
+			GitServer:  "gitlab",
 		},
 	}
+}
+
+func withGitServer(objects []client.Object) []client.Object {
+	return append(
+		objects,
+		&codebaseApi.GitServer{
+			ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: "default"},
+			Spec: codebaseApi.GitServerSpec{
+				GitHost:          "gitlab.example.com",
+				GitProvider:      codebaseApi.GitProviderGitlab,
+				GitUser:          "git",
+				SshPort:          22,
+				NameSshKeySecret: "ci-gitlab",
+			},
+		},
+		&corev1.Secret{
+			ObjectMeta: metav1.ObjectMeta{Name: "ci-gitlab", Namespace: "default"},
+			Data:       map[string][]byte{"token": []byte("gl-token")},
+		},
+	)
+}
+
+func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventInfo {
+	if want == nil || want.Codebase == nil {
+		return want
+	}
+
+	want.GitServer = &gitserver.Info{
+		Name:       "gitlab",
+		Provider:   codebaseApi.GitProviderGitlab,
+		Host:       "gitlab.example.com",
+		SecretName: "ci-gitlab",
+		CloneURL:   "ssh://git@gitlab.example.com:22/o/r",
+		Token:      "gl-token",
+	}
+
+	return want
 }
 
 // gitLabMergeTestArgs defines the args structure for GitLab merge tests.
@@ -99,6 +139,7 @@ func createGitLabMergeTestCase(
 				},
 				Spec: codebaseApi.CodebaseSpec{
 					GitUrlPath: "/o/r",
+					GitServer:  "gitlab",
 				},
 			},
 			PullRequest: &event_processor.PullRequest{
@@ -120,6 +161,7 @@ func TestGitLabEventProcessor_processMergeEvent(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, codebaseApi.AddToScheme(scheme))
+	require.NoError(t, corev1.AddToScheme(scheme))
 
 	tests := []struct {
 		name        string
@@ -152,7 +194,7 @@ func TestGitLabEventProcessor_processMergeEvent(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get codebase")
+				require.Contains(t, err.Error(), "codebase with repository path /o/r not found")
 			},
 		},
 		{
@@ -189,14 +231,14 @@ func TestGitLabEventProcessor_processMergeEvent(t *testing.T) {
 			require.NoError(t, err)
 
 			p := NewEventProcessor(
-				fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
+				fake.NewClientBuilder().WithScheme(scheme).WithObjects(withGitServer(tt.kubeObjects)...).Build(),
 				zap.NewNop().Sugar(),
 			)
 
 			got, err := p.processMergeEvent(context.Background(), body, "default")
 
 			tt.wantErr(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, withWantGitServer(tt.want), got)
 		})
 	}
 }
@@ -206,6 +248,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, codebaseApi.AddToScheme(scheme))
+	require.NoError(t, corev1.AddToScheme(scheme))
 
 	type args struct {
 		body any
@@ -261,6 +304,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/o/r",
+						GitServer:  "gitlab",
 					},
 				},
 				PullRequest: &event_processor.PullRequest{
@@ -313,6 +357,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/o/r",
+						GitServer:  "gitlab",
 					},
 				},
 				PullRequest: &event_processor.PullRequest{
@@ -361,6 +406,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/o/r",
+						GitServer:  "gitlab",
 					},
 				},
 				PullRequest: &event_processor.PullRequest{
@@ -402,7 +448,7 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get codebase")
+				require.Contains(t, err.Error(), "codebase with repository path /o/r not found")
 			},
 		},
 		{
@@ -425,14 +471,14 @@ func TestGitLabEventProcessor_processCommentEvent(t *testing.T) {
 			require.NoError(t, err)
 
 			p := NewEventProcessor(
-				fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
+				fake.NewClientBuilder().WithScheme(scheme).WithObjects(withGitServer(tt.kubeObjects)...).Build(),
 				zap.NewNop().Sugar(),
 			)
 
 			got, err := p.processCommentEvent(context.Background(), body, "default")
 
 			tt.wantErr(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, withWantGitServer(tt.want), got)
 		})
 	}
 }
@@ -442,6 +488,7 @@ func TestGitLabEventProcessor_Process(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, codebaseApi.AddToScheme(scheme))
+	require.NoError(t, corev1.AddToScheme(scheme))
 
 	type args struct {
 		body      any
@@ -489,6 +536,7 @@ func TestGitLabEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/o/r",
+						GitServer:  "gitlab",
 					},
 				},
 				PullRequest: &event_processor.PullRequest{
@@ -539,6 +587,7 @@ func TestGitLabEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/o/r",
+						GitServer:  "gitlab",
 					},
 				},
 				PullRequest: &event_processor.PullRequest{
@@ -560,14 +609,14 @@ func TestGitLabEventProcessor_Process(t *testing.T) {
 			require.NoError(t, err)
 
 			p := NewEventProcessor(
-				fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
+				fake.NewClientBuilder().WithScheme(scheme).WithObjects(withGitServer(tt.kubeObjects)...).Build(),
 				zap.NewNop().Sugar(),
 			)
 
 			got, err := p.Process(context.Background(), body, "default", tt.args.eventType)
 
 			tt.wantErr(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, withWantGitServer(tt.want), got)
 		})
 	}
 }

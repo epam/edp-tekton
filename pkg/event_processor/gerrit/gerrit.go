@@ -11,18 +11,17 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 // EventProcessor is an implementation of Processor for Gerrit.
 type EventProcessor struct {
-	ksClient ctrlClient.Reader
-	logger   *zap.SugaredLogger
+	resolver *gitserver.Resolver
 }
 
 func NewEventProcessor(ksClient ctrlClient.Reader, logger *zap.SugaredLogger) *EventProcessor {
 	return &EventProcessor{
-		ksClient: ksClient,
-		logger:   logger,
+		resolver: gitserver.NewResolver(ksClient, logger),
 	}
 }
 
@@ -42,9 +41,9 @@ func (p *EventProcessor) Process(ctx context.Context, body []byte, ns, _ string)
 
 	repoPath := event_processor.ConvertRepositoryPath(gerritEvent.Project.Name)
 
-	codebase, err := event_processor.GetCodebaseByRepoPath(ctx, p.ksClient, ns, repoPath, p.logger)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get codebase: %w", err)
+		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}
 
 	event := &event_processor.EventInfo{
@@ -52,7 +51,8 @@ func (p *EventProcessor) Process(ctx context.Context, body []byte, ns, _ string)
 		RepoPath:     strings.ToLower(gerritEvent.Project.Name),
 		TargetBranch: gerritEvent.Change.Branch,
 		Type:         event_processor.EventTypeMerge,
-		Codebase:     codebase,
+		Codebase:     resolution.Codebase,
+		GitServer:    resolution.GitServer,
 		PullRequest: &event_processor.PullRequest{
 			ChangeNumber: int(gerritEvent.Change.Number),
 		},

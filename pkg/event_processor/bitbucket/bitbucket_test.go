@@ -21,6 +21,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 // createTestKubeObjects creates common Kubernetes objects for testing.
@@ -42,6 +43,10 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Spec: codebaseApi.GitServerSpec{
+				GitHost:          "bitbucket.org",
+				GitProvider:      codebaseApi.GitProviderBitbucket,
+				GitUser:          "git",
+				SshPort:          22,
 				NameSshKeySecret: "test-secret",
 			},
 		},
@@ -55,6 +60,23 @@ func createTestKubeObjects() []client.Object {
 			},
 		},
 	}
+}
+
+func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventInfo {
+	if want == nil || want.Codebase == nil {
+		return want
+	}
+
+	want.GitServer = &gitserver.Info{
+		Name:       "test-git-server",
+		Provider:   codebaseApi.GitProviderBitbucket,
+		Host:       "bitbucket.org",
+		SecretName: "test-secret",
+		CloneURL:   "ssh://git@ssh.bitbucket.org:22/o/r",
+		Token:      "test-token",
+	}
+
+	return want
 }
 
 func TestBitbucketEventProcessor_processCommentEvent(t *testing.T) {
@@ -279,7 +301,7 @@ func TestBitbucketEventProcessor_processCommentEvent(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get codebase by repo path")
+				require.Contains(t, err.Error(), "failed to resolve repository")
 			},
 		},
 	}
@@ -302,7 +324,7 @@ func TestBitbucketEventProcessor_processCommentEvent(t *testing.T) {
 			got, err := p.Process(context.Background(), body, "default", event_processor.BitbucketEventTypeCommentAdded)
 
 			tt.wantErr(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, withWantGitServer(tt.want), got)
 		})
 	}
 }
@@ -555,7 +577,7 @@ func TestEventProcessor_processMergeEvent(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get codebase by repo path")
+				require.Contains(t, err.Error(), "failed to resolve repository")
 			},
 		},
 		{
@@ -598,7 +620,7 @@ func TestEventProcessor_processMergeEvent(t *testing.T) {
 			want: nil,
 		},
 		{
-			name: "failed to get git server token",
+			name: "failed to get git server",
 			args: args{
 				body: event_processor.BitbucketEvent{
 					Repository: event_processor.BitbucketRepository{
@@ -643,7 +665,7 @@ func TestEventProcessor_processMergeEvent(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get git server token for Bitbucket")
+				require.Contains(t, err.Error(), "failed to get GitServer test-git-server")
 			},
 			want: nil,
 		},
@@ -667,7 +689,7 @@ func TestEventProcessor_processMergeEvent(t *testing.T) {
 			got, err := p.Process(context.Background(), body, "default", tt.eventType)
 
 			tt.wantErr(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, withWantGitServer(tt.want), got)
 		})
 	}
 }

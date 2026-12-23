@@ -21,10 +21,10 @@ import (
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
+	"github.com/epam/edp-tekton/pkg/gitserver"
 	"github.com/epam/edp-tekton/pkg/reporter"
 	"github.com/epam/edp-tekton/pkg/reporter/collector"
 	"github.com/epam/edp-tekton/pkg/reporter/formatter"
-	"github.com/epam/edp-tekton/pkg/reporter/gitserver"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 	"github.com/epam/edp-tekton/pkg/reporter/secretmask"
 )
@@ -40,6 +40,7 @@ type PipelineRunReconciler struct {
 	// GitServers (no watches on those types), plus the authoritative PipelineRun
 	// re-read before publishing.
 	reader      ctrlClient.Reader
+	gitServers  *gitserver.Resolver
 	collector   *collector.Collector
 	formatter   *formatter.Formatter
 	newProvider ProviderFactory
@@ -58,6 +59,7 @@ func NewPipelineRunReconciler(
 	return &PipelineRunReconciler{
 		client:      client,
 		reader:      reader,
+		gitServers:  gitserver.NewResolver(reader, nil),
 		collector:   logCollector,
 		formatter:   commentFormatter,
 		newProvider: newProvider,
@@ -167,7 +169,7 @@ func (r *PipelineRunReconciler) report(ctx context.Context, pipelineRun *tektonp
 		return permanent(fmt.Errorf("PipelineRun has no %s label", codebaseApi.CodebaseLabel))
 	}
 
-	gitInfo, err := gitserver.Resolve(ctx, r.reader, pipelineRun.Namespace, codebaseName)
+	resolution, err := r.gitServers.ResolveCodebase(ctx, pipelineRun.Namespace, codebaseName)
 	if err != nil {
 		if k8sErrors.IsNotFound(err) {
 			return permanent(err)
@@ -175,6 +177,8 @@ func (r *PipelineRunReconciler) report(ctx context.Context, pipelineRun *tektonp
 
 		return err
 	}
+
+	gitInfo := resolution.GitServer
 
 	pullRequest, err := pullRequestRef(pipelineRun)
 	if err != nil {

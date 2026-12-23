@@ -22,6 +22,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 // createTestKubeObjects creates common Kubernetes objects for GitHub testing.
@@ -43,6 +44,10 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Spec: codebaseApi.GitServerSpec{
+				GitHost:          "github.com",
+				GitProvider:      codebaseApi.GitProviderGithub,
+				GitUser:          "git",
+				SshPort:          22,
 				NameSshKeySecret: "ssh-key-secret",
 			},
 		},
@@ -52,13 +57,30 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Data: map[string][]byte{
-				event_processor.GitServerTokenField: []byte("ssh-privatekey"),
+				"token": []byte("ssh-privatekey"),
 			},
 		},
 	}
 }
 
 // mockGitHubPullRequestAPI creates a mock HTTP server for GitHub pull request API calls.
+func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventInfo {
+	if want == nil || want.Codebase == nil {
+		return want
+	}
+
+	want.GitServer = &gitserver.Info{
+		Name:       "github",
+		Provider:   codebaseApi.GitProviderGithub,
+		Host:       "github.com",
+		SecretName: "ssh-key-secret",
+		CloneURL:   "ssh://git@github.com:22/o/r",
+		Token:      "ssh-privatekey",
+	}
+
+	return want
+}
+
 func mockGitHubPullRequestAPI(
 	t *testing.T,
 	owner string,
@@ -239,11 +261,11 @@ func runGitHubEventProcessorTest(
 			fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
 			&EventProcessorOptions{
 				Logger: zap.NewNop().Sugar(),
-				GitHubClient: func(ctx context.Context, token string) *github.Client {
+				GitHubClient: func(string, string) (*github.Client, error) {
 					c := github.NewClient(nil)
 					c.BaseURL = serverURL.JoinPath("/")
 
-					return c
+					return c, nil
 				},
 			},
 		)
@@ -253,7 +275,7 @@ func runGitHubEventProcessorTest(
 
 		got, err := processFunc(p, context.Background(), body, "default")
 		tt.wantErr(t, err)
-		assert.Equal(t, tt.want, got)
+		assert.Equal(t, withWantGitServer(tt.want), got)
 	})
 }
 
@@ -617,6 +639,10 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						GitHost:          "github.com",
+						GitProvider:      codebaseApi.GitProviderGithub,
+						GitUser:          "git",
+						SshPort:          22,
 						NameSshKeySecret: "ssh-key-secret",
 					},
 				},
@@ -682,6 +708,10 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						GitHost:          "github.com",
+						GitProvider:      codebaseApi.GitProviderGithub,
+						GitUser:          "git",
+						SshPort:          22,
 						NameSshKeySecret: "ssh-key-secret",
 					},
 				},
@@ -934,6 +964,10 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						GitHost:          "github.com",
+						GitProvider:      codebaseApi.GitProviderGithub,
+						GitUser:          "git",
+						SshPort:          22,
 						NameSshKeySecret: "ssh-key-secret",
 					},
 				},
@@ -943,7 +977,7 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						event_processor.GitServerTokenField: []byte("ssh-privatekey"),
+						"token": []byte("ssh-privatekey"),
 					},
 				},
 			},
@@ -1028,6 +1062,10 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						GitHost:          "github.com",
+						GitProvider:      codebaseApi.GitProviderGithub,
+						GitUser:          "git",
+						SshPort:          22,
 						NameSshKeySecret: "ssh-key-secret",
 					},
 				},
@@ -1037,7 +1075,7 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						event_processor.GitServerTokenField: []byte("ssh-privatekey"),
+						"token": []byte("ssh-privatekey"),
 					},
 				},
 			},
@@ -1069,7 +1107,7 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get codebase")
+				require.Contains(t, err.Error(), "codebase with repository path /o/r not found")
 			},
 		},
 		{
@@ -1257,6 +1295,10 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
+						GitHost:          "github.com",
+						GitProvider:      codebaseApi.GitProviderGithub,
+						GitUser:          "git",
+						SshPort:          22,
 						NameSshKeySecret: "ssh-key-secret",
 					},
 				},
@@ -1266,7 +1308,7 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						event_processor.GitServerTokenField: []byte("ssh-privatekey"),
+						"token": []byte("ssh-privatekey"),
 					},
 				},
 			},
@@ -1343,13 +1385,15 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 			require.NoError(t, err)
 
 			p := &EventProcessor{
-				ksClient: fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
-				logger:   zap.NewNop().Sugar(),
-				gitHubClient: func(ctx context.Context, token string) *github.Client {
+				resolver: gitserver.NewResolver(
+					fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
+					nil,
+				),
+				gitHubClient: func(string, string) (*github.Client, error) {
 					c := github.NewClient(nil)
 					c.BaseURL = serverURL.JoinPath("/")
 
-					return c
+					return c, nil
 				},
 			}
 
@@ -1358,7 +1402,7 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 
 			got, err := p.Process(context.Background(), body, "default", tt.args.eventType)
 			tt.wantErr(t, err)
-			assert.Equal(t, tt.want, got)
+			assert.Equal(t, withWantGitServer(tt.want), got)
 		})
 	}
 }
@@ -1387,8 +1431,8 @@ func TestNewGitHubEventProcessor(t *testing.T) {
 				ksClient: fake.NewClientBuilder().Build(),
 				options: &EventProcessorOptions{
 					Logger: zap.NewNop().Sugar(),
-					GitHubClient: func(ctx context.Context, token string) *github.Client {
-						return github.NewClient(nil)
+					GitHubClient: func(string, string) (*github.Client, error) {
+						return github.NewClient(nil), nil
 					},
 				},
 			},

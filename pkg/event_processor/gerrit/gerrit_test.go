@@ -16,6 +16,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
 
 func TestGerritEventProcessor_Process(t *testing.T) {
@@ -23,6 +24,18 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 
 	scheme := runtime.NewScheme()
 	require.NoError(t, codebaseApi.AddToScheme(scheme))
+
+	// No secret: the resolver does not read the Gerrit secret.
+	gitServer := &codebaseApi.GitServer{
+		ObjectMeta: metav1.ObjectMeta{Name: "gerrit", Namespace: "default"},
+		Spec: codebaseApi.GitServerSpec{
+			GitHost:          "gerrit.example.com",
+			GitProvider:      codebaseApi.GitProviderGerrit,
+			GitUser:          "edp-ci",
+			SshPort:          30020,
+			NameSshKeySecret: "ci-gerrit",
+		},
+	}
 
 	type args struct {
 		body any
@@ -45,6 +58,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -79,6 +93,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -93,6 +108,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -129,6 +145,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -143,6 +160,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -179,6 +197,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -193,6 +212,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -228,6 +248,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 					},
 					Spec: codebaseApi.CodebaseSpec{
 						GitUrlPath: "/test-repo",
+						GitServer:  "gerrit",
 					},
 				},
 			},
@@ -252,7 +273,7 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 			},
 			wantErr: func(t require.TestingT, err error, i ...interface{}) {
 				require.Error(t, err)
-				require.Contains(t, err.Error(), "failed to get codebase")
+				require.Contains(t, err.Error(), "codebase with repository path")
 			},
 		},
 		{
@@ -294,12 +315,23 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 			require.NoError(t, err)
 
 			p := NewEventProcessor(
-				fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
+				fake.NewClientBuilder().WithScheme(scheme).WithObjects(append(tt.kubeObjects, gitServer)...).Build(),
 				zap.NewNop().Sugar(),
 			)
 			got, err := p.Process(context.Background(), body, "default", "")
 
 			tt.wantErr(t, err)
+
+			if tt.want != nil {
+				tt.want.GitServer = &gitserver.Info{
+					Name:       "gerrit",
+					Provider:   codebaseApi.GitProviderGerrit,
+					Host:       "gerrit.example.com",
+					SecretName: "ci-gerrit",
+					CloneURL:   "ssh://edp-ci@gerrit.example.com:30020/test-repo",
+				}
+			}
+
 			assert.Equal(t, tt.want, got)
 		})
 	}

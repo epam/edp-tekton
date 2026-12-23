@@ -8,21 +8,22 @@ import (
 
 	"github.com/google/go-github/v81/github"
 	"go.uber.org/zap"
-	"golang.org/x/oauth2"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
+	"github.com/epam/edp-tekton/pkg/gitserver/githubapi"
 )
 
 type EventProcessor struct {
-	ksClient     ctrlClient.Reader
-	logger       *zap.SugaredLogger
-	gitHubClient func(ctx context.Context, token string) *github.Client
+	resolver     *gitserver.Resolver
+	gitHubClient func(host, token string) (*github.Client, error)
 }
 
 type EventProcessorOptions struct {
-	Logger       *zap.SugaredLogger
-	GitHubClient func(ctx context.Context, token string) *github.Client
+	Logger *zap.SugaredLogger
+	// Default: githubapi.NewClient.
+	GitHubClient func(host, token string) (*github.Client, error)
 }
 
 func NewEventProcessor(
@@ -38,21 +39,11 @@ func NewEventProcessor(
 	}
 
 	if options.GitHubClient == nil {
-		options.GitHubClient = func(ctx context.Context, token string) *github.Client {
-			return github.NewClient(
-				oauth2.NewClient(
-					ctx,
-					oauth2.StaticTokenSource(
-						&oauth2.Token{AccessToken: token},
-					),
-				),
-			)
-		}
+		options.GitHubClient = githubapi.NewClient
 	}
 
 	return &EventProcessor{
-		ksClient:     ksClient,
-		logger:       options.Logger,
+		resolver:     gitserver.NewResolver(ksClient, options.Logger),
 		gitHubClient: options.GitHubClient,
 	}
 }
@@ -98,17 +89,15 @@ func (p *EventProcessor) processMergeEvent(
 
 	repoPath := event_processor.ConvertRepositoryPath(*gitHubEvent.Repo.FullName)
 
-	codebase, err := event_processor.GetCodebaseByRepoPath(ctx, p.ksClient, ns, repoPath, p.logger)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get codebase %s for GitHub PullRequestEvent: %w", repoPath, err)
+		return nil, fmt.Errorf("failed to resolve repository %s for GitHub PullRequestEvent: %w", repoPath, err)
 	}
 
-	gitServerToken, err := event_processor.GetGitServerToken(ctx, p.ksClient, codebase)
+	client, err := p.gitHubClient(resolution.GitServer.Host, resolution.GitServer.Token)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get git server token for GitHub PullRequestEvent: %w", err)
+		return nil, fmt.Errorf("failed to create GitHub client: %w", err)
 	}
-
-	client := p.gitHubClient(ctx, gitServerToken)
 
 	commitMessage, err := p.getCommitMessage(
 		ctx,
@@ -125,7 +114,8 @@ func (p *EventProcessor) processMergeEvent(
 		GitProvider:  event_processor.GitProviderGitHub,
 		RepoPath:     repoPath,
 		TargetBranch: *gitHubEvent.PullRequest.Base.Ref,
-		Codebase:     codebase,
+		Codebase:     resolution.Codebase,
+		GitServer:    resolution.GitServer,
 		Type:         event_processor.EventTypeMerge,
 		PullRequest: &event_processor.PullRequest{
 			HeadRef:           gitHubEvent.GetPullRequest().GetHead().GetRef(),
@@ -163,17 +153,15 @@ func (p *EventProcessor) processCommentEvent(
 		}, nil
 	}
 
-	codebase, err := event_processor.GetCodebaseByRepoPath(ctx, p.ksClient, ns, repoPath, p.logger)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get codebase %s for GitHub IssueCommentEvent: %w", repoPath, err)
+		return nil, fmt.Errorf("failed to resolve repository %s for GitHub IssueCommentEvent: %w", repoPath, err)
 	}
 
-	gitServerToken, err := event_processor.GetGitServerToken(ctx, p.ksClient, codebase)
+	client, err := p.gitHubClient(resolution.GitServer.Host, resolution.GitServer.Token)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get git server token for GitHub IssueCommentEvent: %w", err)
+		return nil, fmt.Errorf("failed to create GitHub client: %w", err)
 	}
-
-	client := p.gitHubClient(ctx, gitServerToken)
 
 	pullReq, _, err := client.PullRequests.Get(
 		ctx,
@@ -210,7 +198,8 @@ func (p *EventProcessor) processCommentEvent(
 		TargetBranch:       pullReq.GetBase().GetRef(),
 		Type:               event_processor.EventTypeReviewComment,
 		HasPipelineRecheck: event_processor.ContainsPipelineRecheckPrefix(event.GetComment().GetBody()),
-		Codebase:           codebase,
+		Codebase:           resolution.Codebase,
+		GitServer:          resolution.GitServer,
 		PullRequest: &event_processor.PullRequest{
 			HeadRef:           pullReq.GetHead().GetRef(),
 			HeadSha:           pullReq.GetHead().GetSHA(),

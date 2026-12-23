@@ -22,6 +22,7 @@ import (
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 	"github.com/epam/edp-tekton/pkg/reporter/provider"
 )
 
@@ -199,7 +200,7 @@ func (i *EDPInterceptor) Process(
 		// Bitbucket have no status state machine, so a late QUEUED would overwrite
 		// the newer state. postQueuedCommitStatus bounds itself with its own
 		// timeout so the webhook budget is preserved.
-		if err := i.postQueuedCommitStatus(ctx, log, ns, event); err != nil {
+		if err := i.postQueuedCommitStatus(ctx, log, event); err != nil {
 			log.Errorf("Failed to post queued commit status: %s", err)
 		}
 	}
@@ -214,6 +215,7 @@ func (i *EDPInterceptor) Process(
 			"codebasebranch":  getCodebaseBranchNameOrEmpty(codebaseBranch),
 			"pipelines":       getCodeBaseBranchPipelinesOrEmpty(codebaseBranch),
 			"serviceAccounts": i.resolveServiceAccounts(ctx, log, ns, codebaseBranch),
+			"gitServer":       gitServerExtension(event.GitServer),
 		},
 	}
 }
@@ -313,6 +315,19 @@ func prepareCodebase(codebase *codebaseApi.Codebase) {
 	// TriggerBindings read $(extensions.spec.commitMessagePattern); normalize nil so the JSONPath resolves.
 	if codebase.Spec.CommitMessagePattern == nil {
 		codebase.Spec.CommitMessagePattern = ptr.To("")
+	}
+}
+
+// A nil info gives empty values: the TriggerBinding JSONPaths must resolve.
+func gitServerExtension(info *gitserver.Info) map[string]string {
+	if info == nil {
+		info = &gitserver.Info{}
+	}
+
+	return map[string]string{
+		"name":       info.Name,
+		"secretName": info.SecretName,
+		"cloneUrl":   info.CloneURL,
 	}
 }
 

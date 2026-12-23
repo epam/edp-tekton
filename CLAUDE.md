@@ -57,6 +57,7 @@ Details are in the `Makefile`.
 /cmd/interceptor/          # Go binary entry point (HTTP server, port 8443)
 /pkg/
   ├── interceptor/         # Main interceptor logic, TLS cert management
+  ├── gitserver/           # Resolver: repository path or Codebase -> GitServer, secret name, clone URL, token
   └── event_processor/     # VCS-specific event processing (github/gitlab/gerrit/bitbucket)
 /charts/
   ├── pipelines-library/   # Main Helm chart (pipelines, tasks, triggers)
@@ -72,7 +73,7 @@ The interceptor receives VCS webhooks and enriches them with platform metadata:
 1. **HTTP Server** (cmd/interceptor/main.go) listens on port 8443 with TLS
 2. **EDPInterceptor.Execute()** (pkg/interceptor/edp_interceptor.go) routes to VCS-specific processor
 3. **Event Processor** (pkg/event_processor/{vcs}/) parses webhook payload and extracts repository name
-4. **Codebase Lookup** queries Kubernetes API for matching Codebase resource
+4. **GitServer Resolver** (pkg/gitserver/) reads the matching Codebase, its GitServer and the GitServer secret
 5. **InterceptorResponse** returns enriched JSON with Codebase spec data to Tekton
 
 Timeout: 3 seconds per request
@@ -109,6 +110,7 @@ Webhook Event → EventListener → Trigger (3 interceptors) → TriggerBinding 
   - `codebase`, `codebasebranch` (resource names)
   - `pipelines.build`, `pipelines.review` (from `CodebaseBranch.Spec`)
   - `pullRequest.*` (normalized PR metadata)
+  - `gitServer.name`, `gitServer.secretName`, `gitServer.cloneUrl` (from the `GitServer`; clone URL: HTTPS with `secretRef`, SSH with `nameSshKeySecret`)
 
 **TriggerBinding** extracts parameters from:
 

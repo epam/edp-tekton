@@ -26,7 +26,27 @@ import (
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/event_processor/mocks"
+	"github.com/epam/edp-tekton/pkg/gitserver"
 )
+
+func testGitServerInfo() *gitserver.Info {
+	return &gitserver.Info{
+		Name:       "my-git",
+		Provider:   codebaseApi.GitProviderGithub,
+		Host:       "git.example.com",
+		SecretName: "ci-secret",
+		CloneURL:   "ssh://git@git.example.com:22/o/r",
+		Token:      "api-token",
+	}
+}
+
+func testGitServerExtension() map[string]string {
+	return map[string]string{
+		"name":       "my-git",
+		"secretName": "ci-secret",
+		"cloneUrl":   "ssh://git@git.example.com:22/o/r",
+	}
+}
 
 func TestEDPInterceptor_Execute(t *testing.T) {
 	t.Parallel()
@@ -71,6 +91,7 @@ func TestEDPInterceptor_Execute(t *testing.T) {
 					RepoPath:     "/o/r",
 					TargetBranch: "master",
 					Type:         event_processor.EventTypeMerge,
+					GitServer:    testGitServerInfo(),
 					Codebase: &codebaseApi.Codebase{
 						ObjectMeta: metav1.ObjectMeta{
 							Namespace: "default",
@@ -102,6 +123,7 @@ func TestEDPInterceptor_Execute(t *testing.T) {
 						"review": "review-pipeline",
 						"build":  "build-pipeline",
 					},
+					"gitServer": testGitServerExtension(),
 					"serviceAccounts": map[string]string{
 						"build":  defaultSA,
 						"review": defaultSA,
@@ -188,6 +210,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						RepoPath:     "/o/r",
 						TargetBranch: "master",
 						Type:         event_processor.EventTypeMerge,
+						GitServer:    testGitServerInfo(),
 						Codebase: &codebaseApi.Codebase{
 							ObjectMeta: metav1.ObjectMeta{
 								Namespace: "default",
@@ -281,6 +304,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						"review": "review-pipeline",
 						"build":  "build-pipeline",
 					},
+					"gitServer": testGitServerExtension(),
 					"serviceAccounts": map[string]string{
 						"build":  defaultSA,
 						"review": defaultSA,
@@ -303,6 +327,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						RepoPath:     "/o/r",
 						TargetBranch: "master",
 						Type:         event_processor.EventTypeMerge,
+						GitServer:    testGitServerInfo(),
 						Codebase: &codebaseApi.Codebase{
 							ObjectMeta: metav1.ObjectMeta{
 								Namespace: "default",
@@ -393,6 +418,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						"review": "review-pipeline",
 						"build":  "build-pipeline",
 					},
+					"gitServer": testGitServerExtension(),
 					"serviceAccounts": map[string]string{
 						"build":  defaultSA,
 						"review": defaultSA,
@@ -418,6 +444,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						RepoPath:     "/o/r",
 						TargetBranch: "master",
 						Type:         event_processor.EventTypeMerge,
+						GitServer:    testGitServerInfo(),
 						Codebase: &codebaseApi.Codebase{
 							ObjectMeta: metav1.ObjectMeta{
 								Namespace: "default",
@@ -493,6 +520,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						"review": "review-pipeline",
 						"build":  "build-pipeline",
 					},
+					"gitServer": testGitServerExtension(),
 					"serviceAccounts": map[string]string{
 						"build":  defaultSA,
 						"review": defaultSA,
@@ -518,6 +546,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 						RepoPath:     "/o/r",
 						TargetBranch: "master",
 						Type:         event_processor.EventTypeMerge,
+						GitServer:    testGitServerInfo(),
 						Codebase: &codebaseApi.Codebase{
 							ObjectMeta: metav1.ObjectMeta{
 								Namespace: "default",
@@ -572,6 +601,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 					"targetBranch":   "master",
 					"pullRequest":    event_processor.EventInfo{}.PullRequest,
 					"pipelines":      codebaseApi.CodebaseBranchSpec{}.Pipelines,
+					"gitServer":      testGitServerExtension(),
 					"serviceAccounts": map[string]string{
 						"build":  defaultSA,
 						"review": defaultSA,

@@ -1,14 +1,12 @@
 {{- /*
-Pipeline workspace with the Git credentials.
-Input: key gitCredsWorkspace of the context passed to the helper. Default: ssh-creds.
-The context can be a string. A helper that reads .Values also needs Values in the context.
+Input: key gitCredsWorkspace of the context map, required. A helper that reads .Values also needs the key Values.
 */ -}}
 {{- define "git-creds-workspace" -}}
 {{- $name := "" -}}
 {{- if kindIs "map" . -}}
 {{- $name = .gitCredsWorkspace -}}
 {{- end -}}
-{{- $name | default "ssh-creds" -}}
+{{- required "gitCredsWorkspace is required by the helper git-creds-workspace" $name -}}
 {{- end -}}
 
 {{- define "get-cache" -}}

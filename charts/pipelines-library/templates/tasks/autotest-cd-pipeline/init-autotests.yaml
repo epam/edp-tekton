@@ -97,14 +97,25 @@ spec:
               autotestsStep.append(f"{cdPipelineName}-{stage}-{element['stepName']}")
               autotest = json.loads(subprocess.check_output(["kubectl", "get", "codebase", element["autotestName"], "-o=jsonpath='{.spec}'"]).decode("utf-8").strip("'"))
               gitHost = gitserver['gitHost']
-              # Bitbucket Cloud SSH endpoint: ssh.bitbucket.org.
-              if gitserver.get('gitProvider') == "bitbucket" and gitHost.lower() == "bitbucket.org":
-                  gitHost = "ssh.bitbucket.org"
-              gitAutotestUrl.append("ssh://" + gitserver['gitUser'] + "@" + gitHost + ":" + str(gitserver['sshPort']) + autotest['gitUrlPath'])
+              gitUrlPath = re.sub("^/", "", autotest['gitUrlPath'])
+              # A GitServer has exactly one of secretRef (HTTPS) and nameSshKeySecret (SSH).
+              if gitserver.get('secretRef'):
+                  if gitserver.get('httpsPort') not in (None, 0, 443):
+                      gitHost += ":" + str(gitserver['httpsPort'])
+                  gitAutotestUrl.append("https://" + gitHost + "/" + gitUrlPath + ".git")
+                  gitSecret[element["autotestName"]] = gitserver['secretRef']['name']
+              else:
+                  # Bitbucket Cloud SSH endpoint: ssh.bitbucket.org.
+                  if gitserver.get('gitProvider') == "bitbucket" and gitHost.lower() == "bitbucket.org":
+                      gitHost = "ssh.bitbucket.org"
+                  if gitserver.get('sshPort'):
+                      gitHost += ":" + str(gitserver['sshPort'])
+                  if gitserver.get('gitUser'):
+                      gitHost = gitserver['gitUser'] + "@" + gitHost
+                  gitAutotestUrl.append("ssh://" + gitHost + "/" + gitUrlPath)
+                  gitSecret[element["autotestName"]] = gitserver['nameSshKeySecret']
               autotestBuildTool.append(autotest["buildTool"])
               autotestFramework.append(autotest["framework"])
-
-              gitSecret[element["autotestName"]] = gitserver['nameSshKeySecret']
 
         for count, element in enumerate(autotestsList):
             print("[TEKTON][DEBUG]: Run autotest - autotests-" + autotestBuildTool[count])

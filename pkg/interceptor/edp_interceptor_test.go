@@ -86,24 +86,25 @@ func TestEDPInterceptor_Execute(t *testing.T) {
 				`"context": {"trigger_id": "namespace/default/triggers/name"}}`,
 			gerritProcessor: func(t *testing.T) event_processor.Processor {
 				m := &mocks.Processor{}
-				m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-					GitProvider:  event_processor.GitProviderGerrit,
-					RepoPath:     "/o/r",
-					TargetBranch: "master",
-					Type:         event_processor.EventTypeMerge,
-					GitServer:    testGitServerInfo(),
-					Codebase: &codebaseApi.Codebase{
-						ObjectMeta: metav1.ObjectMeta{
-							Namespace: "default",
-							Name:      "demo",
+				m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+					Return(&event_processor.EventInfo{
+						GitProvider:  event_processor.GitProviderGerrit,
+						RepoPath:     "/o/r",
+						TargetBranch: "master",
+						Type:         event_processor.EventTypeMerge,
+						GitServer:    testGitServerInfo(),
+						Codebase: &codebaseApi.Codebase{
+							ObjectMeta: metav1.ObjectMeta{
+								Namespace: "default",
+								Name:      "demo",
+							},
+							Spec: codebaseApi.CodebaseSpec{
+								BuildTool:  "maven",
+								Framework:  "spring",
+								GitUrlPath: "/o/r",
+							},
 						},
-						Spec: codebaseApi.CodebaseSpec{
-							BuildTool:  "maven",
-							Framework:  "spring",
-							GitUrlPath: "/o/r",
-						},
-					},
-				}, nil)
+					}, nil)
 
 				return m
 			},
@@ -205,32 +206,33 @@ func TestEDPInterceptor_Process(t *testing.T) {
 			fields: fields{
 				gitHubProcessor: func(t *testing.T) event_processor.Processor {
 					m := &mocks.Processor{}
-					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-						GitProvider:  event_processor.GitProviderGitHub,
-						RepoPath:     "/o/r",
-						TargetBranch: "master",
-						Type:         event_processor.EventTypeMerge,
-						GitServer:    testGitServerInfo(),
-						Codebase: &codebaseApi.Codebase{
-							ObjectMeta: metav1.ObjectMeta{
-								Namespace: "default",
-								Name:      "demo",
+					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+						Return(&event_processor.EventInfo{
+							GitProvider:  event_processor.GitProviderGitHub,
+							RepoPath:     "/o/r",
+							TargetBranch: "master",
+							Type:         event_processor.EventTypeMerge,
+							GitServer:    testGitServerInfo(),
+							Codebase: &codebaseApi.Codebase{
+								ObjectMeta: metav1.ObjectMeta{
+									Namespace: "default",
+									Name:      "demo",
+								},
+								Spec: codebaseApi.CodebaseSpec{
+									Framework:            "spring",
+									BuildTool:            "maven",
+									GitUrlPath:           "/o/r",
+									CommitMessagePattern: ptr.To(""),
+								},
 							},
-							Spec: codebaseApi.CodebaseSpec{
-								Framework:            "spring",
-								BuildTool:            "maven",
-								GitUrlPath:           "/o/r",
-								CommitMessagePattern: ptr.To(""),
+							PullRequest: &event_processor.PullRequest{
+								HeadRef:           "feature",
+								HeadSha:           "sha",
+								Title:             "fix",
+								ChangeNumber:      1,
+								LastCommitMessage: "commit message",
 							},
-						},
-						PullRequest: &event_processor.PullRequest{
-							HeadRef:           "feature",
-							HeadSha:           "sha",
-							Title:             "fix",
-							ChangeNumber:      1,
-							LastCommitMessage: "commit message",
-						},
-					}, nil)
+						}, nil)
 
 					return m
 				},
@@ -322,31 +324,32 @@ func TestEDPInterceptor_Process(t *testing.T) {
 				gitLabProcessor: func(t *testing.T) event_processor.Processor {
 					m := &mocks.Processor{}
 
-					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-						GitProvider:  event_processor.GitProviderGitLab,
-						RepoPath:     "/o/r",
-						TargetBranch: "master",
-						Type:         event_processor.EventTypeMerge,
-						GitServer:    testGitServerInfo(),
-						Codebase: &codebaseApi.Codebase{
-							ObjectMeta: metav1.ObjectMeta{
-								Namespace: "default",
-								Name:      "demo",
+					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+						Return(&event_processor.EventInfo{
+							GitProvider:  event_processor.GitProviderGitLab,
+							RepoPath:     "/o/r",
+							TargetBranch: "master",
+							Type:         event_processor.EventTypeMerge,
+							GitServer:    testGitServerInfo(),
+							Codebase: &codebaseApi.Codebase{
+								ObjectMeta: metav1.ObjectMeta{
+									Namespace: "default",
+									Name:      "demo",
+								},
+								Spec: codebaseApi.CodebaseSpec{
+									Framework:            "spring",
+									BuildTool:            "maven",
+									GitUrlPath:           "/o/r",
+									CommitMessagePattern: ptr.To(""),
+								},
 							},
-							Spec: codebaseApi.CodebaseSpec{
-								Framework:            "spring",
-								BuildTool:            "maven",
-								GitUrlPath:           "/o/r",
-								CommitMessagePattern: ptr.To(""),
+							PullRequest: &event_processor.PullRequest{
+								HeadRef:      "feature",
+								HeadSha:      "sha",
+								Title:        "fix",
+								ChangeNumber: 1,
 							},
-						},
-						PullRequest: &event_processor.PullRequest{
-							HeadRef:      "feature",
-							HeadSha:      "sha",
-							Title:        "fix",
-							ChangeNumber: 1,
-						},
-					}, nil)
+						}, nil)
 
 					return m
 				},
@@ -439,25 +442,26 @@ func TestEDPInterceptor_Process(t *testing.T) {
 				gerritProcessor: func(t *testing.T) event_processor.Processor {
 					m := &mocks.Processor{}
 
-					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-						GitProvider:  event_processor.GitProviderGerrit,
-						RepoPath:     "/o/r",
-						TargetBranch: "master",
-						Type:         event_processor.EventTypeMerge,
-						GitServer:    testGitServerInfo(),
-						Codebase: &codebaseApi.Codebase{
-							ObjectMeta: metav1.ObjectMeta{
-								Namespace: "default",
-								Name:      "demo",
+					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+						Return(&event_processor.EventInfo{
+							GitProvider:  event_processor.GitProviderGerrit,
+							RepoPath:     "/o/r",
+							TargetBranch: "master",
+							Type:         event_processor.EventTypeMerge,
+							GitServer:    testGitServerInfo(),
+							Codebase: &codebaseApi.Codebase{
+								ObjectMeta: metav1.ObjectMeta{
+									Namespace: "default",
+									Name:      "demo",
+								},
+								Spec: codebaseApi.CodebaseSpec{
+									Framework:            "spring",
+									BuildTool:            "maven",
+									GitUrlPath:           "/o/r",
+									CommitMessagePattern: ptr.To(""),
+								},
 							},
-							Spec: codebaseApi.CodebaseSpec{
-								Framework:            "spring",
-								BuildTool:            "maven",
-								GitUrlPath:           "/o/r",
-								CommitMessagePattern: ptr.To(""),
-							},
-						},
-					}, nil)
+						}, nil)
 
 					return m
 				},
@@ -541,25 +545,26 @@ func TestEDPInterceptor_Process(t *testing.T) {
 				gerritProcessor: func(t *testing.T) event_processor.Processor {
 					m := &mocks.Processor{}
 
-					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-						GitProvider:  event_processor.GitProviderGerrit,
-						RepoPath:     "/o/r",
-						TargetBranch: "master",
-						Type:         event_processor.EventTypeMerge,
-						GitServer:    testGitServerInfo(),
-						Codebase: &codebaseApi.Codebase{
-							ObjectMeta: metav1.ObjectMeta{
-								Namespace: "default",
-								Name:      "demo",
+					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+						Return(&event_processor.EventInfo{
+							GitProvider:  event_processor.GitProviderGerrit,
+							RepoPath:     "/o/r",
+							TargetBranch: "master",
+							Type:         event_processor.EventTypeMerge,
+							GitServer:    testGitServerInfo(),
+							Codebase: &codebaseApi.Codebase{
+								ObjectMeta: metav1.ObjectMeta{
+									Namespace: "default",
+									Name:      "demo",
+								},
+								Spec: codebaseApi.CodebaseSpec{
+									Framework:            "spring",
+									BuildTool:            "maven",
+									GitUrlPath:           "/o/r",
+									CommitMessagePattern: ptr.To(""),
+								},
 							},
-							Spec: codebaseApi.CodebaseSpec{
-								Framework:            "spring",
-								BuildTool:            "maven",
-								GitUrlPath:           "/o/r",
-								CommitMessagePattern: ptr.To(""),
-							},
-						},
-					}, nil)
+						}, nil)
 
 					return m
 				},
@@ -622,11 +627,12 @@ func TestEDPInterceptor_Process(t *testing.T) {
 				gerritProcessor: func(t *testing.T) event_processor.Processor {
 					m := &mocks.Processor{}
 
-					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-						GitProvider:        event_processor.GitProviderGerrit,
-						Type:               event_processor.EventTypeReviewComment,
-						HasPipelineRecheck: false,
-					}, nil)
+					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+						Return(&event_processor.EventInfo{
+							GitProvider:        event_processor.GitProviderGerrit,
+							Type:               event_processor.EventTypeReviewComment,
+							HasPipelineRecheck: false,
+						}, nil)
 
 					return m
 				},
@@ -671,7 +677,7 @@ func TestEDPInterceptor_Process(t *testing.T) {
 				gerritProcessor: func(t *testing.T) event_processor.Processor {
 					m := &mocks.Processor{}
 
-					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
+					m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(
 						nil,
 						errors.New("failed to process event"),
 					)

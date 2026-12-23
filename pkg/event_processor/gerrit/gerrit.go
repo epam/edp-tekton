@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"go.uber.org/zap"
@@ -25,7 +26,12 @@ func NewEventProcessor(ksClient ctrlClient.Reader, logger *zap.SugaredLogger) *E
 	}
 }
 
-func (p *EventProcessor) Process(ctx context.Context, body []byte, ns, _ string) (*event_processor.EventInfo, error) {
+func (p *EventProcessor) Process(
+	ctx context.Context,
+	header http.Header,
+	body []byte,
+	ns, _ string,
+) (*event_processor.EventInfo, error) {
 	gerritEvent := &event_processor.GerritEvent{}
 	if err := json.Unmarshal(body, gerritEvent); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal Gerrit event: %w", err)
@@ -41,7 +47,11 @@ func (p *EventProcessor) Process(ctx context.Context, body []byte, ns, _ string)
 
 	repoPath := event_processor.ConvertRepositoryPath(gerritEvent.Project.Name)
 
-	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath, gitserver.Webhook{
+		Provider: event_processor.GitProviderGerrit,
+		Header:   header,
+		Body:     body,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve repository: %w", err)
 	}

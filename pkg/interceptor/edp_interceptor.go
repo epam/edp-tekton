@@ -9,12 +9,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	triggersv1 "github.com/tektoncd/triggers/pkg/apis/triggers/v1beta1"
 	"github.com/tektoncd/triggers/pkg/interceptors"
 	"go.uber.org/zap"
+	"go.uber.org/zap/zapcore"
 	"google.golang.org/grpc/codes"
 	"k8s.io/utils/ptr"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
@@ -23,12 +25,16 @@ import (
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/gitserver"
+	"github.com/epam/edp-tekton/pkg/gitserver/signature"
 	"github.com/epam/edp-tekton/pkg/reporter/provider"
 )
 
 const (
 	executeTimeOut = 3 * time.Second
 )
+
+// Redacted in the request log. Canonical form.
+var credentialHeaders = append(signature.HeaderNames(), "Authorization")
 
 // EDPInterceptorInterface is an interface for EDPInterceptor.
 type EDPInterceptorInterface interface {
@@ -95,7 +101,7 @@ func (i *EDPInterceptor) Execute(r *http.Request) ([]byte, error) {
 	}
 
 	log := i.requestLogger(&ireq)
-	log.Debugf("Interceptor request is: %s", body.Bytes())
+	logRequest(log, &ireq)
 
 	iresp := i.Process(ctx, &ireq)
 
@@ -107,6 +113,32 @@ func (i *EDPInterceptor) Execute(r *http.Request) ([]byte, error) {
 	log.Debugf("Interceptor response is: %s", respBytes)
 
 	return respBytes, nil
+}
+
+func logRequest(log *zap.SugaredLogger, r *triggersv1.InterceptorRequest) {
+	if !log.Level().Enabled(zapcore.DebugLevel) {
+		return
+	}
+
+	redacted := *r
+	redacted.Header = make(map[string][]string, len(r.Header))
+
+	for name, values := range r.Header {
+		if slices.Contains(credentialHeaders, http.CanonicalHeaderKey(name)) {
+			values = []string{"[REDACTED]"}
+		}
+
+		redacted.Header[name] = values
+	}
+
+	b, err := json.Marshal(&redacted)
+	if err != nil {
+		log.Errorf("Failed to marshal the interceptor request for the log: %s", err)
+
+		return
+	}
+
+	log.Debugf("Interceptor request is: %s", b)
 }
 
 // requestLogger returns a logger scoped to the webhook event, so every log
@@ -237,9 +269,16 @@ func (i *EDPInterceptor) processEvent(
 	gitLabEventType, isGitLabEvent := r.Header["X-Gitlab-Event"]
 	bitbucketEventType, isBitbucketEvent := r.Header["X-Event-Key"]
 	ns, _ := triggersv1.ParseTriggerID(r.Context.TriggerID)
+	header := http.Header(r.Header)
+	body := []byte(r.Body)
+
+	// The Trigger filters on the header of its own provider: the processor must be of the same provider.
+	if (isGitHubEvent && isGitLabEvent) || (isGitHubEvent && isBitbucketEvent) || (isGitLabEvent && isBitbucketEvent) {
+		return nil, errors.New("webhook has event headers of more than one git provider")
+	}
 
 	if isGitLabEvent {
-		event, err := i.gitLabProcessor.Process(ctx, []byte(r.Body), ns, getEventTypeFromHeader(gitLabEventType))
+		event, err := i.gitLabProcessor.Process(ctx, header, body, ns, getEventTypeFromHeader(gitLabEventType))
 		if err != nil {
 			return nil, fmt.Errorf("failed to process GitLab event: %w", err)
 		}
@@ -248,7 +287,7 @@ func (i *EDPInterceptor) processEvent(
 	}
 
 	if isGitHubEvent {
-		event, err := i.gitHubProcessor.Process(ctx, []byte(r.Body), ns, getEventTypeFromHeader(githubEventType))
+		event, err := i.gitHubProcessor.Process(ctx, header, body, ns, getEventTypeFromHeader(githubEventType))
 		if err != nil {
 			return nil, fmt.Errorf("failed to process GitHub event: %w", err)
 		}
@@ -257,7 +296,7 @@ func (i *EDPInterceptor) processEvent(
 	}
 
 	if isBitbucketEvent {
-		event, err := i.bitbucketProcessor.Process(ctx, []byte(r.Body), ns, getEventTypeFromHeader(bitbucketEventType))
+		event, err := i.bitbucketProcessor.Process(ctx, header, body, ns, getEventTypeFromHeader(bitbucketEventType))
 		if err != nil {
 			return nil, fmt.Errorf("failed to process Bitbucket event: %w", err)
 		}
@@ -265,7 +304,7 @@ func (i *EDPInterceptor) processEvent(
 		return event, nil
 	}
 
-	event, err := i.gerritProcessor.Process(ctx, []byte(r.Body), ns, "")
+	event, err := i.gerritProcessor.Process(ctx, header, body, ns, "")
 	if err != nil {
 		return nil, fmt.Errorf("failed to process Gerrit event: %w", err)
 	}

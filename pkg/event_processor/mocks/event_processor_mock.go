@@ -4,6 +4,7 @@ package mocks
 
 import (
 	context "context"
+	http "net/http"
 
 	event_processor "github.com/epam/edp-tekton/pkg/event_processor"
 	mock "github.com/stretchr/testify/mock"
@@ -14,25 +15,25 @@ type Processor struct {
 	mock.Mock
 }
 
-// Process provides a mock function with given fields: ctx, body, ns, eventType
-func (_m *Processor) Process(ctx context.Context, body []byte, ns string, eventType string) (*event_processor.EventInfo, error) {
-	ret := _m.Called(ctx, body, ns, eventType)
+// Process provides a mock function with given fields: ctx, header, body, ns, eventType
+func (_m *Processor) Process(ctx context.Context, header http.Header, body []byte, ns string, eventType string) (*event_processor.EventInfo, error) {
+	ret := _m.Called(ctx, header, body, ns, eventType)
 
 	var r0 *event_processor.EventInfo
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, []byte, string, string) (*event_processor.EventInfo, error)); ok {
-		return rf(ctx, body, ns, eventType)
+	if rf, ok := ret.Get(0).(func(context.Context, http.Header, []byte, string, string) (*event_processor.EventInfo, error)); ok {
+		return rf(ctx, header, body, ns, eventType)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, []byte, string, string) *event_processor.EventInfo); ok {
-		r0 = rf(ctx, body, ns, eventType)
+	if rf, ok := ret.Get(0).(func(context.Context, http.Header, []byte, string, string) *event_processor.EventInfo); ok {
+		r0 = rf(ctx, header, body, ns, eventType)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*event_processor.EventInfo)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, []byte, string, string) error); ok {
-		r1 = rf(ctx, body, ns, eventType)
+	if rf, ok := ret.Get(1).(func(context.Context, http.Header, []byte, string, string) error); ok {
+		r1 = rf(ctx, header, body, ns, eventType)
 	} else {
 		r1 = ret.Error(1)
 	}

@@ -76,8 +76,11 @@ func TestGitHubEventProcessor_Process_APIHost(t *testing.T) {
 				}
 
 				p := NewEventProcessor(fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build(), nil)
+				body := []byte(event.body)
 
-				_, err := p.Process(context.Background(), []byte(event.body), "default", event.eventType)
+				_, err := p.Process(
+					context.Background(), signedHeader(body, testWebhookSecret), body, "default", event.eventType,
+				)
 				require.NoError(t, err)
 
 				want := make([]testtransport.Request, 0, len(event.wantPaths))

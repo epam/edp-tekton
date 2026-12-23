@@ -2,6 +2,9 @@ package interceptor
 
 import (
 	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -31,7 +34,17 @@ import (
 	"github.com/epam/edp-tekton/pkg/event_processor/gitlab"
 )
 
-const extensionTestToken = "git-server-token"
+const (
+	extensionTestToken         = "git-server-token"
+	extensionTestWebhookSecret = "webhook-secret"
+)
+
+func gitHubSignature(body string) string {
+	mac := hmac.New(sha256.New, []byte(extensionTestWebhookSecret))
+	mac.Write([]byte(body))
+
+	return "sha256=" + hex.EncodeToString(mac.Sum(nil))
+}
 
 func newInterceptorWithRealProcessors(
 	t *testing.T,
@@ -90,7 +103,10 @@ func extensionTestObjects(gitServer *codebaseApi.GitServer, gitURLPath string) [
 func extensionTestSecret(name string) *corev1.Secret {
 	return &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: name},
-		Data:       map[string][]byte{"token": []byte(extensionTestToken)},
+		Data: map[string][]byte{
+			"token":        []byte(extensionTestToken),
+			"secretString": []byte(extensionTestWebhookSecret),
+		},
 	}
 }
 
@@ -144,8 +160,11 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 			},
 		},
 		{
-			name:   "gitlab with nameSshKeySecret",
-			header: map[string][]string{"X-Gitlab-Event": {"Merge Request Hook"}},
+			name: "gitlab with nameSshKeySecret",
+			header: map[string][]string{
+				"X-Gitlab-Event": {"Merge Request Hook"},
+				"X-Gitlab-Token": {extensionTestWebhookSecret},
+			},
 			body: `{"project": {"path_with_namespace": "group/repo",
 					"git_ssh_url": "git@payload.example.com:payload/repo.git"},
 				"object_attributes": {"target_branch": "master", "last_commit": {"id": "abc"}}}`,
@@ -200,6 +219,10 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 
 			i := newInterceptorWithRealProcessors(t, zap.NewNop().Sugar(), gitHubAPI.URL, objects...)
 
+			if _, ok := tt.header["X-Github-Event"]; ok {
+				tt.header["X-Hub-Signature-256"] = []string{gitHubSignature(tt.body)}
+			}
+
 			resp := i.Process(context.Background(), &triggersv1.InterceptorRequest{
 				Body:    tt.body,
 				Header:  tt.header,
@@ -211,6 +234,7 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 			raw, err := json.Marshal(resp)
 			require.NoError(t, err)
 			assert.NotContains(t, string(raw), extensionTestToken)
+			assert.NotContains(t, string(raw), extensionTestWebhookSecret)
 
 			var wire struct {
 				Extensions map[string]json.RawMessage `json:"extensions"`
@@ -257,7 +281,10 @@ func TestEDPInterceptor_Process_LogsUnreadableGitServerSecret(t *testing.T) {
 	resp := i.Process(context.Background(), &triggersv1.InterceptorRequest{
 		Body: `{"project": {"path_with_namespace": "group/repo"},
 			"object_attributes": {"target_branch": "master"}}`,
-		Header:  map[string][]string{"X-Gitlab-Event": {"Merge Request Hook"}},
+		Header: map[string][]string{
+			"X-Gitlab-Event": {"Merge Request Hook"},
+			"X-Gitlab-Token": {extensionTestWebhookSecret},
+		},
 		Context: &triggersv1.TriggerContext{TriggerID: "namespace/default/triggers/name"},
 	})
 

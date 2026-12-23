@@ -211,16 +211,17 @@ func TestEDPInterceptor_Process_CancelInProgress(t *testing.T) {
 
 	newGitHubProcessor := func() event_processor.Processor {
 		m := &mocks.Processor{}
-		m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&event_processor.EventInfo{
-			GitProvider:  event_processor.GitProviderGitHub,
-			RepoPath:     "/o/r",
-			TargetBranch: "master",
-			Type:         event_processor.EventTypeMerge,
-			Codebase: &codebaseApi.Codebase{
-				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "demo"},
-			},
-			PullRequest: &event_processor.PullRequest{ChangeNumber: 1},
-		}, nil)
+		m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return(&event_processor.EventInfo{
+				GitProvider:  event_processor.GitProviderGitHub,
+				RepoPath:     "/o/r",
+				TargetBranch: "master",
+				Type:         event_processor.EventTypeMerge,
+				Codebase: &codebaseApi.Codebase{
+					ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "demo"},
+				},
+				PullRequest: &event_processor.PullRequest{ChangeNumber: 1},
+			}, nil)
 
 		return m
 	}

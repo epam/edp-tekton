@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/google/go-github/v81/github"
 	"go.uber.org/zap"
@@ -50,25 +51,28 @@ func NewEventProcessor(
 
 func (p *EventProcessor) Process(
 	ctx context.Context,
+	header http.Header,
 	body []byte,
 	ns, eventType string,
 ) (*event_processor.EventInfo, error) {
+	webhook := gitserver.Webhook{Provider: event_processor.GitProviderGitHub, Header: header, Body: body}
+
 	switch eventType {
 	case event_processor.GitHubEventTypeCommentAdded:
-		return p.processCommentEvent(ctx, body, ns)
+		return p.processCommentEvent(ctx, webhook, ns)
 	default:
-		return p.processMergeEvent(ctx, body, ns)
+		return p.processMergeEvent(ctx, webhook, ns)
 	}
 }
 
 // processMergeEvent processes GitHub pull request event.
 func (p *EventProcessor) processMergeEvent(
 	ctx context.Context,
-	body []byte,
+	webhook gitserver.Webhook,
 	ns string,
 ) (*event_processor.EventInfo, error) {
 	gitHubEvent := &github.PullRequestEvent{}
-	if err := json.Unmarshal(body, gitHubEvent); err != nil {
+	if err := json.Unmarshal(webhook.Body, gitHubEvent); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal GitHub event: %w", err)
 	}
 
@@ -89,7 +93,7 @@ func (p *EventProcessor) processMergeEvent(
 
 	repoPath := event_processor.ConvertRepositoryPath(*gitHubEvent.Repo.FullName)
 
-	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath, webhook)
 	if err != nil {
 		return nil, fmt.Errorf("failed to resolve repository %s for GitHub PullRequestEvent: %w", repoPath, err)
 	}
@@ -134,15 +138,20 @@ func (p *EventProcessor) processMergeEvent(
 // nolint:funlen // function is not so complex
 func (p *EventProcessor) processCommentEvent(
 	ctx context.Context,
-	body []byte,
+	webhook gitserver.Webhook,
 	ns string,
 ) (*event_processor.EventInfo, error) {
 	event := &github.IssueCommentEvent{}
-	if err := json.Unmarshal(body, event); err != nil {
+	if err := json.Unmarshal(webhook.Body, event); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal GitHub IssueCommentEvent: %w", err)
 	}
 
 	repoPath := event_processor.ConvertRepositoryPath(event.GetRepo().GetFullName())
+
+	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath, webhook)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve repository %s for GitHub IssueCommentEvent: %w", repoPath, err)
+	}
 
 	// GitHub sets issue.pull_request only for comments on a pull request.
 	if event.GetAction() != "created" || event.GetIssue().GetPullRequestLinks() == nil {
@@ -151,11 +160,6 @@ func (p *EventProcessor) processCommentEvent(
 			RepoPath:    repoPath,
 			Type:        event_processor.EventTypeReviewComment,
 		}, nil
-	}
-
-	resolution, err := p.resolver.ResolveRepository(ctx, ns, repoPath)
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve repository %s for GitHub IssueCommentEvent: %w", repoPath, err)
 	}
 
 	client, err := p.gitHubClient(resolution.GitServer.Host, resolution.GitServer.Token)

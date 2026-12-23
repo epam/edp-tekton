@@ -44,7 +44,7 @@ func TestEDPInterceptor_Process_LogsFailures(t *testing.T) {
 			name: "processor error is logged with the event ID",
 			processor: func() event_processor.Processor {
 				m := &mocks.Processor{}
-				m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 					Return(nil, errors.New("GET https://api.github.com/repos/o/r/pulls/1: 404 Not Found []"))
 
 				return m
@@ -135,7 +135,7 @@ func TestEDPInterceptor_Process_LogsFailures(t *testing.T) {
 
 func processorReturning(event *event_processor.EventInfo) event_processor.Processor {
 	m := &mocks.Processor{}
-	m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(event, nil)
+	m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(event, nil)
 
 	return m
 }

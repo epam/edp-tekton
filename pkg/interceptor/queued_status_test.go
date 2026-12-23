@@ -259,7 +259,7 @@ func TestEDPInterceptor_Process_QueuedStatusReporting(t *testing.T) {
 
 	newGitLabProcessor := func() event_processor.Processor {
 		m := &mocks.Processor{}
-		m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+		m.On("Process", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 			Return(newQueuedStatusEvent(codebaseApi.GitProviderGitlab), nil)
 
 		return m

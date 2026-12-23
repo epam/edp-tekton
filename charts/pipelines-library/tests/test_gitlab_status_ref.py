@@ -1,4 +1,6 @@
 import http.client
+import pathlib
+import tempfile
 import urllib.parse
 
 from .helpers import helm_template
@@ -29,15 +31,15 @@ def _step(task):
     raise AssertionError("set-status step not found")
 
 
-def _script(**overrides):
-    """Render the step script with every $(params.X) resolved, so the request
-    logic can be executed instead of pattern-matched."""
+def _script(secret_dir, **overrides):
     task = _task()
     values = {p["name"]: p.get("default", "") for p in task["spec"]["params"]}
     values.update(REQUIRED)
     values.update(overrides)
 
     script = _step(task)["script"]
+    script = script.replace("$(workspaces.git-creds.bound)", "true")
+    script = script.replace("$(workspaces.git-creds.path)", str(secret_dir))
     for name, value in values.items():
         script = script.replace(f"$(params.{name})", str(value))
 
@@ -71,13 +73,14 @@ def _run(monkeypatch, **overrides):
             pass
 
     monkeypatch.setattr(http.client, "HTTPSConnection", _Connection)
-    monkeypatch.setenv("GITLAB_TOKEN", "test-token")
     monkeypatch.delenv("QUEUE_CANCEL_REASON", raising=False)
 
-    exec(
-        compile(_script(**overrides), "gitlab-set-status", "exec"),
-        {"__name__": "__main__"},
-    )
+    with tempfile.TemporaryDirectory() as secret_dir:
+        (pathlib.Path(secret_dir) / "token").write_text("test-token")
+        exec(
+            compile(_script(secret_dir, **overrides), "gitlab-set-status", "exec"),
+            {"__name__": "__main__"},
+        )
 
     assert len(requests) == 1, "task must issue exactly one request"
     return requests[0]

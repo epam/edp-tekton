@@ -47,10 +47,6 @@ spec:
           value: "$(params.git-source-url)"
         - name: "REPO_FULL_NAME"
           value: "$(params.gitfullrepositoryname)"
-        - name: "GITLAB_TOKEN_SECRET_NAME"
-          value: ci-gitlab
-        - name: "GITLAB_TOKEN_SECRET_KEY"
-          value: token
         - name: "SHA"
           value: "$(params.git-source-revision)"
         - name: "TARGET_URL"
@@ -59,6 +55,9 @@ spec:
           value: "Review Pipeline"
         - name: "DESCRIPTION"
           value: "Managed by KubeRocketCI. Run with Tekton"
+      workspaces:
+        - name: git-creds
+          workspace: git-creds
 
     - name: fetch-repository
       taskRef:
@@ -95,7 +94,7 @@ spec:
           workspace: shared-workspace
           subPath: source
 
-{{ include "gitlab-review-vote" . | nindent 2 }}
+{{ include "gitlab-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 
 {{ end }}
 {{ end }}

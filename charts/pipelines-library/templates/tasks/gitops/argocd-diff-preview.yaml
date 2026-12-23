@@ -14,7 +14,7 @@ spec:
   params:
     - name: GITOPS_URL
       type: string
-      description: SSH clone URL of the GitOps repository
+      description: Clone URL of the GitOps repository, HTTPS or SSH. Used for the comment API host
     - name: TARGET_REVISION
       type: string
       description: MR head SHA, rendered as the target revision
@@ -30,8 +30,8 @@ spec:
       description: Repository full name (also used to match repoURLs for revision redirect)
     - name: GITLAB_TOKEN_SECRET_NAME
       type: string
-      description: Name of the kubernetes secret holding the GitLab API token
-      default: ci-gitlab
+      description: Secret with the GitLab API token, used when the workspace git-creds is not bound
+      default: gitlab-api-secret
     - name: GITLAB_TOKEN_SECRET_KEY
       type: string
       description: Key within the secret holding the GitLab API token
@@ -64,7 +64,16 @@ spec:
   workspaces:
     - name: source
       description: Shared workspace with the MR revision checked out under source/
+    - name: git-creds
+      description: |
+        The GitServer secret. The token is read from the key `token`.
+        Not bound: the token comes from GITLAB_TOKEN_SECRET_NAME.
+      optional: true
   volumes:
+    - name: gitlabtoken
+      secret:
+        secretName: $(params.GITLAB_TOKEN_SECRET_NAME)
+        optional: true
     # Platform custom CA bundle (same secret kaniko/buildkit/git-clone trust), so
     # the comment step can verify a self-signed/internal GitLab certificate. The
     # secret is optional: on a cluster without a custom CA the mount is empty and
@@ -193,18 +202,19 @@ spec:
           value: $(params.REPO_FULL_NAME)
         - name: CHANGE_NUMBER
           value: $(params.CHANGE_NUMBER)
-        - name: GITLAB_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: $(params.GITLAB_TOKEN_SECRET_NAME)
-              key: $(params.GITLAB_TOKEN_SECRET_KEY)
       volumeMounts:
+        - name: gitlabtoken
+          mountPath: /etc/argocd-diff-preview
+          readOnly: true
         - name: custom-ca
           mountPath: /etc/custom-certs
           readOnly: true
       script: |
         #!/usr/bin/env python3
         import json, os, ssl, sys, urllib.parse, urllib.request
+
+        {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
 
         if not os.path.exists("output/diff.md"):
             print("no diff produced - skipping comment")
@@ -214,17 +224,12 @@ spec:
         with open("output/diff.md") as f:
             body = marker + "\n" + f.read()
 
-        # Derive the GitLab web host from the clone URL. GitLab emits either the
-        # scp-like form (git@host:group/project.git) or, for a non-standard SSH
-        # port, the scheme form (ssh://git@host:port/...); urlparse only resolves
-        # the host when a scheme is present, so add one for the scp-like form.
-        clone_url = os.environ["GIT_SOURCE_URL"]
-        if "://" not in clone_url:
-            clone_url = "ssh://" + clone_url
-        git_host = urllib.parse.urlparse(clone_url).hostname
+        git_host = source_host("GITOPS_URL", os.environ["GIT_SOURCE_URL"])
         project = urllib.parse.quote(os.environ["REPO_FULL_NAME"], safe="")
         mr = os.environ["CHANGE_NUMBER"]
-        token = os.environ["GITLAB_TOKEN"]
+        token = read_token(
+            "$(workspaces.git-creds.bound)", "$(workspaces.git-creds.path)",
+            "/etc/argocd-diff-preview/$(params.GITLAB_TOKEN_SECRET_KEY)")
         base = f"https://{git_host}/api/v4/projects/{project}/merge_requests/{mr}/notes"
         # Verify TLS against the default trust store plus, when mounted, the
         # platform custom CA (adds internal/self-signed GitLab certs on top).

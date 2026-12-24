@@ -71,8 +71,14 @@ spec:
       default: token
     - name: SHA
       description: |
-        Commit SHA to set the status for.
+        Commit SHA to set the status for. Empty: the commit of REVISION.
       type: string
+    - name: REVISION
+      description: |
+        Branch, tag, ref or commit SHA, used when SHA is empty. The GitHub API
+        resolves it. The token needs read access to the repository contents.
+      type: string
+      default: ""
     - name: TARGET_URL
       description: |
         The target URL to associate with this status. This URL will be linked
@@ -141,6 +147,8 @@ spec:
           value: $(params.GITHUB_TOKEN_SECRET_KEY)
         - name: SHA
           value: $(params.SHA)
+        - name: REVISION
+          value: $(params.REVISION)
         - name: TARGET_URL
           value: $(params.TARGET_URL)
         - name: DESCRIPTION
@@ -168,6 +176,7 @@ spec:
 
         import json
         import os
+        import re
         import sys
         import http.client
         import urllib.parse
@@ -186,13 +195,46 @@ spec:
             return host, "/api/v3"
 
 
+        def github_request(method, path, accept, body=None):
+            # This is for our fake github server
+            if api_host.startswith("http://"):
+                conn = http.client.HTTPConnection(api_host.replace("http://", ""))
+            else:
+                conn = http.client.HTTPSConnection(api_host)
+            conn.request(
+                method,
+                path,
+                body=body,
+                headers={
+                    "User-Agent": "TektonCD, the peaceful cat",
+                    "Authorization": os.getenv("AUTH_TYPE") + " " + github_token,
+                    "Accept": accept,
+                })
+            resp = conn.getresponse()
+            return resp.status, resp.read()
+
+
+        def resolve_commit(revision):
+            if not revision:
+                sys.exit("SHA and REVISION are empty")
+            status, body = github_request(
+                "GET", repo_path + "/commits/" + urllib.parse.quote(revision),
+                "application/vnd.github.v3.sha")
+            commit = body.decode(errors="replace").strip()
+            if status != 200 or not re.fullmatch("[0-9a-f]{40,64}", commit):
+                sys.exit("Cannot resolve revision '{}' of {}: HTTP {}\n{}".format(
+                    revision, os.getenv("REPO_FULL_NAME"), status, commit))
+            print("Revision '{}' is commit {}".format(revision, commit))
+            return commit
+
+
         github_token = read_token(
             os.getenv("GIT_CREDS_BOUND"), os.getenv("GIT_CREDS_PATH"),
             os.path.join("/etc/github-set-status", os.getenv("GITHUB_TOKEN_SECRET_KEY")))
         api_host, api_path_prefix = api_endpoint()
 
-        status_url = api_path_prefix + "/repos/" + \
-            os.getenv("REPO_FULL_NAME") + "/statuses/" + os.getenv("SHA")
+        repo_path = api_path_prefix + "/repos/" + os.getenv("REPO_FULL_NAME")
+        sha = os.getenv("SHA") or resolve_commit(os.getenv("REVISION"))
 
         state = os.getenv("STATE")
         description = os.getenv("DESCRIPTION")
@@ -245,31 +287,16 @@ spec:
         print("Sending this data to GitHub@{url}: ".format(url=api_host))
         print(data)
 
-        authHeader = os.getenv("AUTH_TYPE") + " " + github_token
-
-        # This is for our fake github server
-        if api_host.startswith("http://"):
-          conn = http.client.HTTPConnection(api_host.replace("http://", ""))
-        else:
-          conn = http.client.HTTPSConnection(api_host)
-
-        conn.request(
-            "POST",
-            status_url,
-            body=json.dumps(data),
-            headers={
-                "User-Agent": "TektonCD, the peaceful cat",
-                "Authorization": authHeader,
-                "Accept": "application/vnd.github.v3+json ",
-            })
-        resp = conn.getresponse()
-        if not str(resp.status).startswith("2"):
-            print("Error: %d" % (resp.status))
-            print(resp.read())
+        status, response = github_request(
+            "POST", repo_path + "/statuses/" + sha,
+            "application/vnd.github.v3+json ", json.dumps(data))
+        if not str(status).startswith("2"):
+            print("Error: %d" % status)
+            print(response)
             sys.exit(1)
         else:
             print("GitHub status '{state}' has been set on {repo}#{sha} ".format(
                 state=state,
                 repo=os.getenv("REPO_FULL_NAME"),
-                sha=os.getenv("SHA")))
+                sha=sha))
 {{ end }}

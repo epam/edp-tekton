@@ -79,6 +79,8 @@
       value: $(params.git-source-url)
     - name: SHA
       value: $(params.gitsha)
+    - name: REVISION
+      value: $(params.git-source-revision)
     - name: TARGET_URL
       value: $(params.pipelineUrl)
   workspaces:
@@ -143,6 +145,8 @@ finally:
         value: $(params.git-source-url)
       - name: SHA
         value: $(params.gitsha)
+      - name: REVISION
+        value: $(params.git-source-revision)
       - name: TARGET_URL
         value: $(params.pipelineUrl)
     workspaces:

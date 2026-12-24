@@ -113,6 +113,7 @@ def test_scaffolded_review_pipeline_binds_git_creds_to_the_status_task(tmp_path,
 
     assert f"ci-{vcs}" not in pipeline
     assert "workspace: git-creds" in status_task
+    assert ("name: REVISION" in status_task) == (vcs == "github")
 
 
 def test_rendered_chart_has_no_ssh_creds():

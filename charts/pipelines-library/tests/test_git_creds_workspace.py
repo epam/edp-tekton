@@ -25,7 +25,6 @@ HELPERS = [
     "gitlab-build-vote",
     "gitlab-review-start",
     "gitlab-review-vote",
-    "helm-library-review-common",
     "opa-build-common",
     "terraform-check-build-common",
 ]

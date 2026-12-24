@@ -24,11 +24,8 @@ spec:
       default: "main"
       type: string
     - name: git-refspec
-      description: >-
-        Refspec to fetch before checking out revision. When the diff preview is
-        enabled, branch heads are fetched so it can reconstruct the MR target
-        branch locally.
-      default: {{ if include "edp-tekton.argocdDiffPreview.enabled" $ }}"+refs/heads/*:refs/remotes/origin/*"{{ else }}""{{ end }}
+      description: Refspec to fetch before checking out revision.
+      default: ""
       type: string
     - name: CODEBASE_NAME
       default: krci-gitops

@@ -32,7 +32,8 @@ for arg in "$@"; do
     -path=*) path="${arg#-path=}" ;;
     -sslVerify=*) ssl_verify="${arg#-sslVerify=}" ;;
     -submodules=*) submodules="${arg#-submodules=}" ;;
-    -depth=*) depth="${arg#-depth=}" ;;
+    -depth=0) depth= ;;
+    -depth=*) depth="--depth=${arg#-depth=}" ;;
   esac
 done
 git init "$path"
@@ -40,9 +41,9 @@ cd "$path"
 git remote add origin "$url"
 git config core.sshCommand "ssh -o StrictHostKeyChecking=accept-new"
 git config http.sslVerify "$ssl_verify"
-git fetch --recurse-submodules=yes "--depth=$depth" origin --update-head-ok --force "$revision"
+git fetch --recurse-submodules=yes $depth origin --update-head-ok --force "$revision"
 git checkout -f FETCH_HEAD
-[ "$submodules" != true ] || git submodule update --recursive --init "--depth=$depth"
+[ "$submodules" != true ] || git submodule update --recursive --init $depth
 """
 
 FAKE_SSH = """#!/usr/bin/env sh
@@ -335,10 +336,11 @@ class Sandbox:
         )
         return result.returncode, result.stdout
 
-    def clone(self, url, workspaces=None, **env):
+    def clone(self, url, workspaces=None, revision="main", target_branch="", **env):
         return self.run(
             "git-clone",
-            {"url": url, "revision": "main", "subdirectory": "source"},
+            {"url": url, "revision": revision, "targetBranch": target_branch,
+             "subdirectory": "source"},
             {"output": self.output, "ssh-directory": self.secret.path, **(workspaces or {})},
             **env,
         )
@@ -396,6 +398,48 @@ def test_clone_over_https_with_a_private_ca(sandbox):
     _assert_no_token(commands, sandbox.token)
     assert not (sandbox.home / ".ssh").exists()
     assert not _files_with(sandbox.token, sandbox.home, sandbox.output)
+
+
+def _clone_a_change(sandbox, target_branch):
+    """The change has three commits, and main has moved on since it started."""
+    repository = sandbox.repository()
+    work = sandbox.root / "change"
+    _git("clone", str(repository), str(work))
+
+    def commit(file):
+        (work / file).touch()
+        _git("add", file, cwd=work)
+        _git("commit", "-m", file, cwd=work)
+
+    _git("checkout", "-b", "change", cwd=work)
+    for file in ("a.txt", "b.txt", "c.txt"):
+        commit(file)
+    _git("checkout", "main", cwd=work)
+    commit("other.txt")
+    _git("push", "origin", "main", "change", cwd=work)
+
+    server = sandbox.server()
+    sandbox.trust_certificate()
+    code, output = sandbox.clone(
+        f"https://localhost:{server.port}/private.git", revision="change",
+        target_branch=target_branch,
+    )
+    assert code == 0, output
+    assert sandbox.result("commit") == _git("rev-parse", "change", cwd=repository)
+
+
+def test_clone_with_a_target_branch_finds_the_files_of_the_change(sandbox):
+    _clone_a_change(sandbox, target_branch="main")
+
+    # Three dots compare with the merge base, as SonarQube and chart-testing do.
+    changed = _git("diff", "--name-only", "origin/main...HEAD", cwd=sandbox.source)
+    assert changed.split() == ["a.txt", "b.txt", "c.txt"]
+
+
+def test_clone_without_a_target_branch_stays_shallow(sandbox):
+    _clone_a_change(sandbox, target_branch="")
+
+    assert _git("rev-list", "--count", "HEAD", cwd=sandbox.source) == "2"
 
 
 def test_push_over_https_reads_the_secret_on_each_git_call(sandbox):

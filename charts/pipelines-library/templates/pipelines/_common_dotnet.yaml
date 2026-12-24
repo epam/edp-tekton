@@ -45,7 +45,7 @@
         set -x
         slnFilename=$(ls *.sln)
         nugetPackagesPath="/tmp/project-nupkgs/"
-        dotnet pack ${slnFilename} --no-build --output ${nugetPackagesPath} "-p:PackageVersion=$(tasks.get-version.results.VERSION)"
+        dotnet pack ${slnFilename} --no-build -c Debug --output ${nugetPackagesPath} "-p:PackageVersion=$(tasks.get-version.results.VERSION)"
 
         # Get package version from the get-version task
         versionLowerCase=$(echo $(tasks.get-version.results.VERSION) | tr '[:upper:]' '[:lower:]')

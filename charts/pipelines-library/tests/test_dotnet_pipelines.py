@@ -1,4 +1,55 @@
+import re
+import xml.etree.ElementTree as ET
+
 from .helpers import helm_template
+
+ALL_PROVIDERS = """
+global:
+  gitProviders:
+    - bitbucket
+    - gerrit
+    - github
+    - gitlab
+pipelines:
+  deployableResources:
+    cs:
+      dotnet10.0: true
+"""
+
+
+def test_nuget_sources_allow_a_nexus_over_http():
+    """The .NET SDK refuses an HTTP package source that does not allow it, and
+    the Nexus inside the cluster answers over HTTP.
+    """
+    rendered = helm_template(ALL_PROVIDERS)
+    nuget_config = rendered["configmap"]["custom-nuget-settings"]["data"]["nuget.config"]
+
+    sources = ET.fromstring(nuget_config).findall("./packageSources/add")
+    assert sources, "nuget.config has no package source, the test is vacuous"
+    for source in sources:
+        assert source.get("allowInsecureConnections") == "true", source.get("key")
+
+
+def test_dotnet_pack_takes_the_configuration_of_the_build():
+    """With --no-build the package is made from the output of the build task.
+    `dotnet build` makes Debug and `dotnet pack` looks for Release unless told
+    otherwise, so the pack command names the configuration of the build.
+    """
+    rendered = helm_template(ALL_PROVIDERS)
+
+    build = rendered["task"]["edp-dotnet"]["spec"]["steps"][0]["script"]
+    assert re.search(r"^\s*dotnet build$", build, re.MULTILINE), "the build is no longer the default Debug"
+
+    packs = {
+        name: param["value"]
+        for name, pipeline in rendered["pipeline"].items()
+        for task in pipeline["spec"]["tasks"]
+        for param in task.get("params", [])
+        if param["name"] == "EXTRA_COMMANDS" and "dotnet pack" in param["value"]
+    }
+    assert packs, "no pipeline packs a project, the test is vacuous"
+    for name, script in packs.items():
+        assert " -c Debug " in script, name
 
 
 def test_dotnet_pipelines_harbor_gerrit():

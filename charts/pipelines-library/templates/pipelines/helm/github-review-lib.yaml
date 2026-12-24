@@ -96,6 +96,8 @@ spec:
           value: $(params.git-source-revision)
         - name: refspec
           value: $(params.git-refspec)
+        - name: targetBranch
+          value: $(params.targetBranch)
         - name: subdirectory
           value: source
       workspaces:
@@ -118,7 +120,7 @@ spec:
           workspace: shared-workspace
           subPath: source
 
-{{- include "helm-library-review-common" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
+{{- include "helm-library-review-common" . | nindent 4 }}
 
 {{ include "github-review-vote" (dict "gitCredsWorkspace" "git-creds") | nindent 2 }}
 

@@ -1,9 +1,9 @@
 dependencies:
 - name: edp-tekton-common-library
   repository: file://../common-library
-  version: 0.4.2
+  version: 0.4.3
 - name: krci-cache
   repository: https://epam.github.io/edp-helm-charts/stable
   version: 0.7.0
-digest: sha256:40bb52ad830245cab0495f32491630ebac28823945373ee2b185b3dc7b9cdb40
-generated: "2026-12-23T18:35:59.000000+02:00"
+digest: sha256:fa0bd3b231d60b08d49e6a3f84b0e677b389beaf8d49a6e54a25fa08e81a6e73
+generated: "2026-12-28T08:39:54.002622319Z"

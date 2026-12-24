@@ -45,35 +45,12 @@ spec:
 
 {{- include "gerrit-review-start" . | nindent 4 }}
 
-    # The fetch-target-branch Task will fetch the target branch during the code-review pipeline
-    # because the fetch-repository Task fetches only user changes.
-    - name: fetch-target-branch
-      taskRef:
-        kind: Task
-        name: git-cli
-      runAfter:
-        - fetch-repository
-      params:
-        - name: GIT_USER_EMAIL
-          value: edp-ci@edp.ci-user
-        - name: GIT_USER_NAME
-          value: edp-ci
-        - name: GIT_SCRIPT
-          value: |
-            git fetch origin $(params.targetBranch):refs/remotes/origin/$(params.targetBranch)
-      workspaces:
-        - name: source
-          workspace: shared-workspace
-          subPath: source
-        - name: ssh-directory
-          workspace: ssh-creds
-
     - name: dockerfile-lint
       taskRef:
         kind: Task
         name: hadolint
       runAfter:
-        - fetch-target-branch
+        - fetch-repository
       workspaces:
         - name: source
           workspace: shared-workspace

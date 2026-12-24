@@ -146,10 +146,9 @@ spec:
           exit 0
         fi
 
-        grep -E '^\s+image:\s*' /workspace/rendered-manifests.yaml \
-          | sed 's/.*image:\s*["'"'"']\{0,1\}\([^"'"'"']*\)["'"'"']\{0,1\}\s*$/\1/' \
-          | sed 's/^[[:space:]]*//' | sort -u | grep -v '^$' | grep -v '^{' \
-          > /workspace/images.txt || true
+        # Read as YAML, so that text inside a ConfigMap is not searched; the pattern drops unresolved placeholders
+        yq ea '[.. | .image? | select(tag == "!!str" and test("^[^\s${]+$"))] | unique | .[]' \
+          /workspace/rendered-manifests.yaml > /workspace/images.txt
 
         if [ ! -s /workspace/images.txt ]; then
           echo "[INFO] No container images found in rendered manifests, skipping image scan"

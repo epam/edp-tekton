@@ -207,6 +207,101 @@ OPERATOR_IMAGE_NAMES = [
     pytest.param("quay.io/library/app", "quay.io/library/app", id="non-hub-library"),
 ]
 
+# (resources of a chart, the images that the chart scan takes from them)
+CHART_RESOURCES = [
+    pytest.param(
+        """
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+spec:
+  template:
+    spec:
+      containers:
+        - image: reg.example.com/shop/app:2.4.1
+          name: app
+        - name: proxy
+          image: "nginx:1.27"
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cleanup
+spec:
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          initContainers:
+            - name: wait
+              image: nginx:1.27
+          containers:
+            - name: cleanup
+              image: >-
+                reg.example.com/shop/cleanup:1.0
+""",
+        [
+            "nginx:1.27",
+            "reg.example.com/shop/app:2.4.1",
+            "reg.example.com/shop/cleanup:1.0",
+        ],
+        id="workloads",
+    ),
+    pytest.param(
+        """
+apiVersion: db.example.com/v1
+kind: Database
+metadata:
+  name: db
+spec:
+  image: reg.example.com/shop/db:16
+  backup:
+    image:
+      repository: reg.example.com/shop/backup
+      tag: "1.0"
+""",
+        ["reg.example.com/shop/db:16"],
+        id="custom-resource",
+    ),
+    pytest.param(
+        """
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: build
+spec:
+  steps:
+    - name: build
+      image: $(params.image)
+    - name: test
+      image: reg.example.com/shop/test:$(params.tag)
+    - name: scan
+      image: '{{ "{{inputs.parameters.image}}" }}'
+""",
+        [],
+        id="placeholders",
+    ),
+    pytest.param(
+        """
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ci
+data:
+  .gitlab-ci.yml: |
+    release:
+      image: registry.example.com/tools/release-cli:latest
+  image: |
+    nginx:1.27
+
+    nginx:1.28
+""",
+        [],
+        id="text-in-a-configmap",
+    ),
+]
+
 
 @pytest.fixture(scope="module")
 def tasks():
@@ -277,6 +372,7 @@ class Pipeline:
         env = {
             "PATH": f"{self.bin}:{os.environ['PATH']}",
             "STUB_CALLS": str(self.calls_file),
+            "CHART_DIR": self.params.get("CHART_DIR", ""),
             "TRIVY_SERVER_URL": "",
             "DD_HOST_URL": DD_URL,
             "DD_TOKEN": "token",
@@ -291,6 +387,17 @@ class Pipeline:
         assert (
             result.returncode == 0
         ), f"{step_name} failed:\n{result.stdout}\n{result.stderr}"
+
+    def discover_images(self, resources):
+        """The images that the Task finds in a chart with these resources."""
+        chart = self.workdir / self.params["CHART_DIR"]
+        (chart / "templates").mkdir(parents=True)
+        (chart / "Chart.yaml").write_text(
+            "apiVersion: v2\nname: shop\nversion: 0.1.0\n"
+        )
+        (chart / "templates" / "resources.yaml").write_text(resources)
+        self.run("helm-template-and-extract")
+        return (self.root / "images.txt").read_text().splitlines()
 
     def scan(self, images=()):
         """Scan and upload the images the way the Task does; the security task
@@ -357,6 +464,13 @@ def upload_pipeline(request, tasks, upload_task_name, tmp_path):
 @pytest.fixture(params=SHELLS)
 def security_pipeline(request, tasks, tmp_path):
     return Pipeline(tmp_path, tasks["security"], request.param)
+
+
+@pytest.fixture(params=SHELLS)
+def chart_pipeline(request, tasks, tmp_path):
+    if not shutil.which("yq"):
+        pytest.skip("yq is missing")
+    return Pipeline(tmp_path, tasks["image-scan-chart"], request.param)
 
 
 @pytest.mark.parametrize("reference,engagement,version", EXAMPLES)
@@ -452,6 +566,18 @@ def test_scanners_scan_the_reference_as_given(pipeline, reference):
     assert [(call[0], call[-1]) for call in trivy] == [("image", reference)]
     if pipeline.is_chart:
         assert [call[0] for call in pipeline.calls("grype")] == [reference]
+
+
+@pytest.mark.parametrize("resources,images", CHART_RESOURCES)
+def test_chart_scan_takes_the_images_of_the_chart_resources(
+    chart_pipeline, resources, images
+):
+    assert sorted(chart_pipeline.discover_images(resources)) == images
+
+
+def test_chart_scan_fails_on_manifests_it_cannot_read(chart_pipeline):
+    with pytest.raises(AssertionError, match="helm-template-and-extract failed"):
+        chart_pipeline.discover_images('{"kind": "Job"}{"kind": "Job"}')
 
 
 def test_two_images_of_one_registry_with_a_port_get_two_report_files(pipeline):

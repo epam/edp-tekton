@@ -93,6 +93,8 @@ spec:
           value: $(params.git-source-revision)
         - name: refspec
           value: $(params.git-refspec)
+        - name: targetBranch
+          value: $(params.targetBranch)
         - name: subdirectory
           value: source
       workspaces:

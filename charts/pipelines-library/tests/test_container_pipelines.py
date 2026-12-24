@@ -27,9 +27,8 @@ global:
             assert "fetch-repository" in rt[0]["name"]
             assert "gerrit-notify" in rt[1]["name"]
             assert "init-values" in rt[2]["name"]
-            assert "fetch-target-branch" in rt[3]["name"]
-            assert "dockerfile-lint" in rt[4]["name"]
-            assert "dockerbuild-verify" in rt[5]["name"]
+            assert "dockerfile-lint" in rt[3]["name"]
+            assert "dockerbuild-verify" in rt[4]["name"]
             assert "gerrit-vote-success" in r["pipeline"][gerrit_review_pipeline]["spec"]["finally"][0]["name"]
             assert "gerrit-vote-failure" in r["pipeline"][gerrit_review_pipeline]["spec"]["finally"][1]["name"]
 

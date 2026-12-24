@@ -27,6 +27,10 @@ spec:
       description: Refspec to fetch before checking out revision.
       default: ""
       type: string
+    - name: targetBranch
+      description: Target branch of Merge Request
+      default: ""
+      type: string
     - name: CODEBASE_NAME
       default: 'ansible'
       description: "Project name"

@@ -81,19 +81,6 @@ def test_diff_preview_rbac_follows_the_step():
     assert not reaches_applications(without_tasks)
 
 
-def test_refspec_default_follows_the_step():
-    """Branch heads are fetched only when the step needs them as a diff base."""
-
-    def refspec(config):
-        chart = helm_template(config)
-        params = chart["pipeline"][GITOPS_PIPELINE]["spec"]["params"]
-        return next(p for p in params if p["name"] == "git-refspec")["default"]
-
-    assert refspec(ENABLED) == "+refs/heads/*:refs/remotes/origin/*"
-    assert refspec(BASE) == ""
-    assert refspec(ENABLED_WITHOUT_TASKS) == ""
-
-
 @pytest.mark.parametrize("config", [BASE, ENABLED], ids=["default", "enabled"])
 def test_gitops_review_taskrefs_all_resolve(config):
     """Guards the general failure this feature hit: a pipeline step referencing

@@ -67,9 +67,7 @@ global:
 
 
 def git_server_config(name, provider, host, secret=None, providers=None):
-    secret_line = f"    nameSshKeySecret: {secret}\n" if secret else ""
-    if secret and provider == "gerrit":
-        secret_line = f"    secretRef:\n      name: {secret}\n"
+    secret_line = f"    secretRef:\n      name: {secret}\n" if secret else ""
     provider_list = "\n".join(f"    - {p}" for p in (providers or [provider]))
     return f"""
 global:
@@ -98,11 +96,11 @@ gitServers:
 def test_interceptor_grants_the_secret_named_by_the_rendered_git_server():
     # Pins the Role to the CR it authorises by comparing the two rendered
     # objects, so the rule cannot drift away from gitserver.yaml unnoticed.
-    r = helm_template(git_server_config("my-gitlab", "gitlab", "gitlab.com"))
+    r = helm_template(git_server_config("my-bitbucket", "bitbucket", "bitbucket.org"))
 
     assert_no_unrestricted_secret_rule(r)
-    cr_secret = r["gitserver"]["my-gitlab"]["spec"]["nameSshKeySecret"]
-    assert cr_secret == "ci-gitlab"
+    cr_secret = r["gitserver"]["my-bitbucket"]["spec"]["nameSshKeySecret"]
+    assert cr_secret == "ci-bitbucket"
     assert cr_secret in granted_secret_names(r)
 
 

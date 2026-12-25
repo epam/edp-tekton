@@ -563,7 +563,8 @@ extraGitServerSecretNames: []
 # the GitServer will not be created.
 # An entry takes secretRef (HTTPS) or nameSshKeySecret (SSH, default ci-<gitProvider>).
 # With secretRef the GitServer gets no gitUser, sshPort or nameSshKeySecret.
-# A github or gerrit entry requires secretRef. A bitbucket entry supports nameSshKeySecret only.
+# A github, gitlab or gerrit entry requires secretRef. A bitbucket entry supports nameSshKeySecret only.
+# A gitlab entry with nameSshKeySecret fails the render.
 gitServers: {}
 #   my-github:
 #     gitProvider: github
@@ -615,6 +616,9 @@ gitServers: {}
 #   my-gitlab:
 #     gitProvider: gitlab
 #     host: gitlab.com
+#     # -- Secret with the keys token, username and secretString
+#     secretRef:
+#       name: ci-gitlab
 #     quickLink:
 #       enabled: false
 #     webhook:

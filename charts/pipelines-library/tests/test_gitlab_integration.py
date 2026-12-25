@@ -11,6 +11,8 @@ gitServers:
   my-gitlab:
     gitProvider: gitlab
     host: gitlab.com
+    secretRef:
+      name: ci-gitlab
     quickLink:
       enabled: true
     webhook:
@@ -48,10 +50,9 @@ gitServers:
     gitserver = r["gitserver"]["my-gitlab"]["spec"]
     assert "gitlab.com" == gitserver["gitHost"]
     assert "gitlab" == gitserver["gitProvider"]
-    assert "git" == gitserver["gitUser"]
     assert 443 == gitserver["httpsPort"]
-    assert "ci-gitlab" == gitserver["nameSshKeySecret"]
-    assert 22 == gitserver["sshPort"]
+    assert {"name": "ci-gitlab"} == gitserver["secretRef"]
+    assert not {"gitUser", "nameSshKeySecret", "sshPort"} & gitserver.keys()
     assert "https://my-custom-ingress-name.example.com" == gitserver["webhookUrl"]
 
     guicklink = r["quicklink"]["my-gitlab"]["spec"]

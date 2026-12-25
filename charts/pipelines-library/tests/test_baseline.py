@@ -45,6 +45,8 @@ gitServers:
   my-gitlab:
     gitProvider: gitlab
     host: gitlab.com
+    secretRef:
+      name: ci-gitlab
     quickLink:
       enabled: true
     webhook:
@@ -274,6 +276,8 @@ gitServers:
   my-gitlab:
     gitProvider: gitlab
     host: gitlab.com
+    secretRef:
+      name: ci-gitlab
     quickLink:
       enabled: true
     webhook:

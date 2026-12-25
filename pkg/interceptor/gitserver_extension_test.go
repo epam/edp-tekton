@@ -187,6 +187,25 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 			},
 		},
 		{
+			name:       "gerrit with secretRef",
+			body:       `{"project": {"name": "team/demo"}, "change": {"branch": "master", "number": 7}}`,
+			gitURLPath: "/team/demo",
+			gitServer: &codebaseApi.GitServer{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "gerrit"},
+				Spec: codebaseApi.GitServerSpec{
+					GitProvider: codebaseApi.GitProviderGerrit,
+					GitHost:     "gerrit.example.com",
+					HttpsPort:   443,
+					SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
+				},
+			},
+			want: map[string]string{
+				"name":       "gerrit",
+				"secretName": "ci-gerrit",
+				"cloneUrl":   "https://gerrit.example.com/team/demo.git",
+			},
+		},
+		{
 			name:       "gerrit without a readable secret",
 			body:       `{"project": {"name": "demo"}, "change": {"branch": "master", "number": 7}}`,
 			gitURLPath: "/demo",

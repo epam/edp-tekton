@@ -12,6 +12,10 @@ spec:
       default: main
     - name: codebase
       description: Codebase name used in pipeline
+    - name: gitrepositoryurl
+      description: Clone URL of the repository
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds
   resourcetemplates:
     - apiVersion: tekton.dev/v1
       kind: PipelineRun
@@ -30,6 +34,8 @@ spec:
         pipelineRef:
           name: gerrit-security-scan
         params:
+          - name: git-source-url
+            value: $(tt.params.gitrepositoryurl)
           - name: git-source-revision
             value: $(tt.params.gitrevision)
           - name: CODEBASE_NAME
@@ -46,5 +52,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: gerrit-ciuser-sshkey
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

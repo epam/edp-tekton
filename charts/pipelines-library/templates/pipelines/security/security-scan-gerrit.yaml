@@ -22,6 +22,10 @@ spec:
       description: 'git revision to checkout (branch, tag, sha, ref…)'
       default: "main"
       type: string
+    - name: git-source-url
+      description: 'url to checkout'
+      default: "https://gerrit.example.com/springboot.git"
+      type: string
     - name: CODEBASE_NAME
       default: 'gradle'
       description: "Project name"
@@ -46,7 +50,7 @@ spec:
         name: git-clone
       params:
         - name: url
-          value: "ssh://edp-ci@{{ .Values.global.gerritHost }}:{{ .Values.global.gerritSSHPort }}/$(params.CODEBASE_NAME)"
+          value: $(params.git-source-url)
         - name: revision
           value: $(params.git-source-revision)
         - name: subdirectory

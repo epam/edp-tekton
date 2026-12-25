@@ -46,6 +46,20 @@ def test_git_server_with_secret_ref_renders_it_without_ssh_fields():
     assert "gitUser" not in spec
 
 
+def test_gerrit_git_server_with_secret_ref_renders():
+    fields = "    secretRef:\n      name: ci-gerrit"
+
+    spec = git_server_spec(helm_template(git_server_values("gerrit", fields)))
+
+    assert spec == {
+        "gitHost": "git.example.com",
+        "gitProvider": "gerrit",
+        "httpsPort": 443,
+        "secretRef": {"name": "ci-gerrit"},
+        "skipWebhookSSLVerification": False,
+    }
+
+
 def test_git_server_without_secret_ref_keeps_the_ssh_fields():
     fields = """
     nameSshKeySecret: my-ssh-secret

@@ -169,7 +169,7 @@ global:
 
   # -- Gerrit SSH node port, must be specified if gerrit is enabled
   # gerritSSHPort: "30003"
-  # -- Gerrit Host URL, must be specified if gerrit is enabled
+  # -- Gerrit Host. No template reads this value.
   gerritHost: "gerrit"
 
   # -- a cluster DNS wildcard name
@@ -663,10 +663,10 @@ gitServers: {}
 #     host: gerrit.example.com
 #     quickLink:
 #       enabled: false
-#     gitUser: ci-user
 #     httpsPort: 443
-#     nameSshKeySecret: gerrit-ciuser-sshkey
-#     sshPort: 30022
+#     # -- Secret with the keys token, username and secretString
+#     secretRef:
+#       name: ci-gerrit
 #     webhook:
 #       skipWebhookSSLVerification: false
 #     eventListener:

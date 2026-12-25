@@ -35,7 +35,6 @@ global:
         "ci-gerrit",
         "ci-github",
         "ci-gitlab",
-        "gerrit-ciuser-sshkey",
         "tekton-edp-interceptor-certs",
     ]
 
@@ -69,6 +68,8 @@ global:
 
 def git_server_config(name, provider, host, secret=None, providers=None):
     secret_line = f"    nameSshKeySecret: {secret}\n" if secret else ""
+    if secret and provider == "gerrit":
+        secret_line = f"    secretRef:\n      name: {secret}\n"
     provider_list = "\n".join(f"    - {p}" for p in (providers or [provider]))
     return f"""
 global:
@@ -111,7 +112,7 @@ def test_interceptor_grants_custom_git_server_secret():
     )
 
     assert_no_unrestricted_secret_rule(r)
-    cr_secret = r["gitserver"]["my-gerrit"]["spec"]["nameSshKeySecret"]
+    cr_secret = r["gitserver"]["my-gerrit"]["spec"]["secretRef"]["name"]
     assert cr_secret == "my-custom-token"
     assert cr_secret in granted_secret_names(r)
     assert "ci-github" not in granted_secret_names(r)

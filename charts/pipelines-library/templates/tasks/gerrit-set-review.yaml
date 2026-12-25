@@ -1,0 +1,179 @@
+{{ if .Values.pipelines.deployableResources.tasks }}
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: gerrit-set-review
+  labels:
+    {{- include "edp-tekton.labels" . | nindent 4 }}
+  annotations:
+    tekton.dev/pipelines.minVersion: "0.12.1"
+    tekton.dev/categories: Git
+    tekton.dev/tags: gerrit, git
+    tekton.dev/displayName: "Set Gerrit review"
+    tekton.dev/platforms: "linux/amd64"
+spec:
+  description: >-
+    This task posts a message, with or without a `Verified` vote, to one patch
+    set of a Gerrit change. It uses the Gerrit REST API over HTTPS.
+  workspaces:
+    - name: git-creds
+      description: |
+        The GitServer secret. The keys `username` and `token` are read.
+  volumes:
+    {{- include "edp-tekton.gitCustomCAVolume" . | nindent 4 }}
+  params:
+    - name: GIT_SOURCE_URL
+      description: |
+        The HTTPS clone URL of the repository: "https://host[:port]/project.git".
+        It gives the Gerrit host and the project name.
+      type: string
+    - name: CHANGE_NUMBER
+      description: |
+        The number of the change.
+      type: string
+    - name: PATCHSET_NUMBER
+      description: |
+        The number of the patch set.
+      type: string
+    - name: MESSAGE
+      description: |
+        The message to post.
+      type: string
+    - name: VERIFIED
+      description: |
+        The `Verified` vote: "-1", "0" or "+1". Empty: no vote.
+      type: string
+      default: ""
+    - name: IGNORE_ERRORS
+      description: |
+        "true": an error is logged and the task succeeds.
+      type: string
+      default: "false"
+    - name: IMAGE
+      description: |
+        Image providing the python binary which this task uses.
+      type: string
+      default: {{ include "edp-tekton.registry" . }}/python:3.13.18-alpine3.24
+  steps:
+    - name: set-review
+      image: $(params.IMAGE)
+      volumeMounts:
+        {{- include "edp-tekton.gitCustomCAVolumeMount" . | nindent 8 }}
+      env:
+        - name: GIT_CREDS_PATH
+          value: $(workspaces.git-creds.path)
+        - name: GIT_SOURCE_URL
+          value: $(params.GIT_SOURCE_URL)
+        - name: CHANGE_NUMBER
+          value: $(params.CHANGE_NUMBER)
+        - name: PATCHSET_NUMBER
+          value: $(params.PATCHSET_NUMBER)
+        - name: MESSAGE
+          value: $(params.MESSAGE)
+        - name: VERIFIED
+          value: $(params.VERIFIED)
+        - name: IGNORE_ERRORS
+          value: $(params.IGNORE_ERRORS)
+      script: |
+        #!/usr/bin/env python
+
+        import base64
+        import http.client
+        import json
+        import os
+        import ssl
+        import sys
+        import urllib.parse
+
+        {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        CUSTOM_CA = "/etc/custom-certs/ca.crt"
+        VOTES = {"-1": -1, "0": 0, "+1": 1}
+
+
+        def tls_context():
+            context = ssl.create_default_context()
+            if os.path.exists(CUSTOM_CA):
+                context.load_verify_locations(CUSTOM_CA)
+                # The strict check of Python 3.13 rejects private CAs that Git accepts.
+                context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+            return context
+
+
+        def number_from_env(name):
+            value = os.environ[name].strip()
+            if not (value.isascii() and value.isdigit()):
+                sys.exit("{} is not a number: '{}'".format(name, value))
+            return value
+
+
+        def gerrit_project(source_url):
+            url = urllib.parse.urlsplit(source_url)
+            project = urllib.parse.unquote(url.path).strip("/")
+            if project.endswith(".git"):
+                project = project[:-len(".git")]
+            if url.scheme != "https" or not project:
+                sys.exit("GIT_SOURCE_URL is not an HTTPS clone URL")
+            return project
+
+
+        def basic_credentials(creds):
+            path = os.path.join(creds, "username")
+            try:
+                with open(path) as username_file:
+                    username = username_file.read().strip()
+            except OSError:
+                username = ""
+            if not username:
+                sys.exit("No usable username in " + path)
+            token = read_token("true", creds, "")
+            return base64.b64encode("{}:{}".format(username, token).encode()).decode()
+
+
+        def set_review():
+            source_url = os.environ["GIT_SOURCE_URL"].strip()
+            host = source_host("GIT_SOURCE_URL", source_url)
+            project = gerrit_project(source_url)
+            change, patchset = number_from_env("CHANGE_NUMBER"), number_from_env("PATCHSET_NUMBER")
+            target = "patch set {} of change {}~{} on {}".format(patchset, project, change, host)
+
+            review = {"message": os.environ["MESSAGE"]}
+            verified = os.environ["VERIFIED"].strip()
+            if verified:
+                if verified not in VOTES:
+                    sys.exit("VERIFIED is not one of -1, 0, +1: '{}'".format(verified))
+                review["labels"] = {"Verified": VOTES[verified]}
+
+            credentials = basic_credentials(os.environ["GIT_CREDS_PATH"])
+            headers = {
+                "User-Agent": "TektonCD, the peaceful cat",
+                "Authorization": "Basic " + credentials,
+                "Content-Type": "application/json",
+            }
+            try:
+                conn = http.client.HTTPSConnection(host, timeout=60, context=tls_context())
+                conn.request(
+                    "POST",
+                    "/a/changes/{}~{}/revisions/{}/review".format(
+                        urllib.parse.quote(project, safe=""), change, patchset),
+                    body=json.dumps(review), headers=headers)
+                resp = conn.getresponse()
+                # A proxy can return the request headers in its error page.
+                body = resp.read().decode(errors="replace").replace(credentials, "***")
+            except (OSError, http.client.HTTPException) as error:
+                sys.exit("Cannot review {}: {}".format(target, error))
+
+            # Gerrit starts each JSON answer with this prefix. A login page of a proxy has none.
+            if not 200 <= resp.status < 300 or not body.startswith(")]}'"):
+                sys.exit("Cannot review {}: HTTP {}\n{}".format(target, resp.status, body))
+            print("Reviewed {}, Verified: {}".format(target, verified or "no vote"))
+
+
+        try:
+            set_review()
+        except (SystemExit, UnicodeError) as error:
+            if os.environ["IGNORE_ERRORS"] != "true":
+                sys.exit(str(error))
+            print("{}\nIGNORE_ERRORS is true, the task succeeds".format(error))
+{{ end }}

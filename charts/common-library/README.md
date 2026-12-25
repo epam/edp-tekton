@@ -26,5 +26,4 @@ Common library that holds steps for KubeRocketCI pipelines
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| global.gerritSSHPort | string | `"30003"` | Gerrit SSH node port |
 | tekton.resources | object | `{"limits":{"cpu":"2","memory":"3Gi"},"requests":{"cpu":"0.5","memory":"2Gi"}}` | The resource limits and requests for the Tekton Tasks |

@@ -8,7 +8,6 @@ commands:
         --set image.tag=${E2E_IMAGE_TAG}
         --set global.dnsWildCard=example.com
         --set global.gitProviders[0]=gerrit
-        --set gitServers.my-gerrit.secretRef.name=ci-gerrit
         --set global.dockerRegistry.type=harbor
         --set global.dockerRegistry.url=harbor.example.com
         --set krci-cache.enabled=false

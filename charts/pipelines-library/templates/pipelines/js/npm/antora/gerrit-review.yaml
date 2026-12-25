@@ -1,6 +1,5 @@
 {{ if has "gerrit" .Values.global.gitProviders }}
 {{ if .Values.pipelines.deployableResources.js.npm.antora }}
-{{- $gerritSSHPort  := $.Values.global.gerritSSHPort  -}}
 
 apiVersion: tekton.dev/v1
 kind: Pipeline
@@ -69,18 +68,7 @@ spec:
         - name: ssh-directory
           workspace: git-creds
 
-    - name: gerrit-notify
-      taskRef:
-        kind: Task
-        name: gerrit-ssh-cmd
-      params:
-        - name: GERRIT_PORT
-          value: '{{ $gerritSSHPort }}'
-        - name: SSH_GERRIT_COMMAND
-          value: review --verified 0 --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
-      workspaces:
-        - name: ssh-directory
-          workspace: git-creds
+{{- include "gerrit-notify-review" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
 {{- include "helm-docs" $ | nindent 4 }}
 

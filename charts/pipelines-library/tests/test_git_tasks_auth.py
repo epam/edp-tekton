@@ -13,6 +13,7 @@ import uuid
 import pytest
 
 from .helpers import helm_template
+from .task_script import process_table
 
 CONFIG = """
 global:
@@ -157,7 +158,7 @@ class GitServer:
             request.end_headers()
             return
         if self.record_processes:
-            self.process_tables.append(_process_table())
+            self.process_tables.append(process_table())
         path, _, query = request.path.partition("?")
         output = subprocess.run(
             ["git", "http-backend"],
@@ -189,25 +190,6 @@ class GitServer:
         request.send_header("Content-Length", str(len(content)))
         request.end_headers()
         request.wfile.write(content)
-
-
-def _process_table():
-    proc = pathlib.Path("/proc")
-    if (proc / "self" / "environ").exists():
-        table = []
-        for file in [*proc.glob("[0-9]*/cmdline"), *proc.glob("[0-9]*/environ")]:
-            try:
-                table.append(file.read_bytes().decode(errors="replace"))
-            except OSError:
-                continue
-        return "\n".join(table)
-    try:
-        result = subprocess.run(
-            ["ps", "axeww", "-o", "command"], capture_output=True, text=True
-        )
-    except PermissionError:
-        return None
-    return result.stdout if result.returncode == 0 else None
 
 
 @pytest.fixture(scope="module")
@@ -474,7 +456,7 @@ def test_push_over_https_reads_the_secret_on_each_git_call(sandbox):
 
 @pytest.mark.parametrize("task", ["git-clone", "git-cli"])
 def test_no_process_has_the_token_in_arguments_or_environment(sandbox, task):
-    if _process_table() is None:
+    if process_table() is None:
         pytest.skip("the process table is not readable")
     sandbox.repository()
     server = sandbox.server()
@@ -739,7 +721,7 @@ def test_git_cli_without_origin_uses_the_ssh_directory(sandbox):
     _assert_ssh_directory_copied(sandbox)
 
 
-@pytest.mark.parametrize("task", ["git-clone", "git-cli"])
+@pytest.mark.parametrize("task", ["git-clone", "git-cli", "gerrit-set-review"])
 def test_the_custom_ca_secret_is_optional(tasks, task):
     spec = tasks[task]["spec"]
     volume = next(v for v in spec["volumes"] if v["name"] == "custom-ca")

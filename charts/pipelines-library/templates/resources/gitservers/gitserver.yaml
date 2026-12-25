@@ -1,7 +1,8 @@
 {{- range $name, $server := .Values.gitServers }}
 {{- if has $server.gitProvider $.Values.global.gitProviders }}
-{{- if and (eq $server.gitProvider "github") (not ($server.secretRef | default dict).name) }}
-{{- fail (printf "gitServers.%s: a GitHub GitServer requires secretRef.name. See the upgrade guide: https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18" $name) }}
+{{- $httpsOnly := get (dict "github" "GitHub" "gerrit" "Gerrit") $server.gitProvider }}
+{{- if and $httpsOnly (not ($server.secretRef | default dict).name) }}
+{{- fail (printf "gitServers.%s: a %s GitServer requires secretRef.name. See the upgrade guide: https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18" $name $httpsOnly) }}
 {{- end }}
 {{- /* HTTPS Git needs the raw token, the Bitbucket API calls need base64 of email:token. One key holds one of them. */}}
 {{- if and (eq $server.gitProvider "bitbucket") (hasKey $server "secretRef") }}

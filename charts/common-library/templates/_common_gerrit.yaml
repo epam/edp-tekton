@@ -1,3 +1,46 @@
+{{- define "gerrit-notify-build" -}}
+- name: gerrit-notify
+  taskRef:
+    kind: Task
+    name: gerrit-set-review
+  params:
+    - name: GIT_SOURCE_URL
+      value: $(params.git-source-url)
+    - name: CHANGE_NUMBER
+      value: $(params.changeNumber)
+    - name: PATCHSET_NUMBER
+      value: $(params.patchsetNumber)
+    - name: MESSAGE
+      value: Build Started $(params.pipelineUrl)
+    # A manual build sends change 1, patch set 1. The change can be absent.
+    - name: IGNORE_ERRORS
+      value: "true"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
+{{- end -}}
+
+{{- define "gerrit-notify-review" -}}
+- name: gerrit-notify
+  taskRef:
+    kind: Task
+    name: gerrit-set-review
+  params:
+    - name: GIT_SOURCE_URL
+      value: $(params.git-source-url)
+    - name: CHANGE_NUMBER
+      value: $(params.changeNumber)
+    - name: PATCHSET_NUMBER
+      value: $(params.patchsetNumber)
+    - name: MESSAGE
+      value: Build Started $(params.pipelineUrl)
+    - name: VERIFIED
+      value: "0"
+  workspaces:
+    - name: git-creds
+      workspace: {{ include "git-creds-workspace" . }}
+{{- end -}}
+
 # The init section for gerrit build pipeline
 {{- define "gerrit-build-start" -}}
 - name: fetch-repository
@@ -17,22 +60,7 @@
     - name: ssh-directory
       workspace: {{ include "git-creds-workspace" . }}
 
-- name: gerrit-notify
-  taskRef:
-    kind: Task
-    name: gerrit-ssh-cmd
-  params:
-    - name: GERRIT_PORT
-      value: '{{ .Values.global.gerritSSHPort }}'
-    # Use 'gerrit review' command https://gerrit-review.googlesource.com/Documentation/cmd-review.html
-    - name: SSH_GERRIT_COMMAND
-      value: review --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
-    # we can trigger build pipeline without GerritPatchSet, so let's skip exit code if Patch doesn't exists
-    - name: ERR_EXIT_CODE
-      value: '0'
-  workspaces:
-    - name: ssh-directory
-      workspace: {{ include "git-creds-workspace" . }}
+{{ include "gerrit-notify-build" . }}
 
 - name: init-values
   taskRef:
@@ -68,18 +96,7 @@
     - name: ssh-directory
       workspace: {{ include "git-creds-workspace" . }}
 
-- name: gerrit-notify
-  taskRef:
-    kind: Task
-    name: gerrit-ssh-cmd
-  params:
-    - name: GERRIT_PORT
-      value: '{{ .Values.global.gerritSSHPort }}'
-    - name: SSH_GERRIT_COMMAND
-      value: review --verified 0 --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
-  workspaces:
-    - name: ssh-directory
-      workspace: {{ include "git-creds-workspace" . }}
+{{ include "gerrit-notify-review" . }}
 
 - name: init-values
   taskRef:

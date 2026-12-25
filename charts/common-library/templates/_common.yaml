@@ -169,14 +169,20 @@ finally:
         values: ["Succeeded"]
     taskRef:
       kind: Task
-      name: gerrit-ssh-cmd
+      name: gerrit-set-review
     params:
-      - name: GERRIT_PORT
-        value: '{{ .Values.global.gerritSSHPort }}'
-      - name: SSH_GERRIT_COMMAND
-        value: "review --verified +1 --message 'Build Successfull $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)"
+      - name: GIT_SOURCE_URL
+        value: $(params.git-source-url)
+      - name: CHANGE_NUMBER
+        value: $(params.changeNumber)
+      - name: PATCHSET_NUMBER
+        value: $(params.patchsetNumber)
+      - name: MESSAGE
+        value: Build Successful $(params.pipelineUrl)
+      - name: VERIFIED
+        value: "+1"
     workspaces:
-      - name: ssh-directory
+      - name: git-creds
         workspace: {{ include "git-creds-workspace" . }}
 
   - name: gerrit-vote-failure
@@ -186,14 +192,20 @@ finally:
         values: ["Failed"]
     taskRef:
       kind: Task
-      name: gerrit-ssh-cmd
+      name: gerrit-set-review
     params:
-      - name: GERRIT_PORT
-        value: '{{ .Values.global.gerritSSHPort }}'
-      - name: SSH_GERRIT_COMMAND
-        value: "review --verified -1 --message 'Build Failed $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)"
+      - name: GIT_SOURCE_URL
+        value: $(params.git-source-url)
+      - name: CHANGE_NUMBER
+        value: $(params.changeNumber)
+      - name: PATCHSET_NUMBER
+        value: $(params.patchsetNumber)
+      - name: MESSAGE
+        value: Build Failed $(params.pipelineUrl)
+      - name: VERIFIED
+        value: "-1"
     workspaces:
-      - name: ssh-directory
+      - name: git-creds
         workspace: {{ include "git-creds-workspace" . }}
 {{- end -}}
 

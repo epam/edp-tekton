@@ -134,6 +134,7 @@ Gerrit: no event type filter, no signature check. BitBucket: no CEL filter.
 | Build Event Filter | `merged == true` | `action: merge` | `status: MERGED` | `pullrequest:fulfilled` |
 | Interceptor | ClusterInterceptor | ClusterInterceptor | CEL only | Custom ClusterInterceptor |
 | Secret | From the GitServer | From the GitServer | From the GitServer | From the GitServer |
+| Report Task | `github-set-status` | `gitlab-set-status` | `gerrit-set-review` (REST: message, optional `Verified` vote) | `bitbucket-set-status` |
 
 #### Critical Facts
 
@@ -182,7 +183,7 @@ Review Pipelines:
 | Artifact Push | Pushes to registry (Maven, npm, PyPI) | No push (validation only) |
 | Container Build | Builds and pushes container image | Skipped |
 | Git Operations | Creates VCS tag, updates CodebaseBranch | No git modifications |
-| Status Reporting | VCS commit status update | VCS status update (GitHub status, GitLab MR comment) |
+| Status Reporting | VCS commit status update. Gerrit: start message only, errors are ignored | VCS status update (GitHub status, GitLab MR comment, Gerrit `Verified` vote) |
 
 #### Pipeline Structure
 

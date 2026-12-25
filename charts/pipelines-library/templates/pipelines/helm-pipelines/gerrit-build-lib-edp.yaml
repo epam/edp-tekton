@@ -66,21 +66,7 @@ spec:
         - name: ssh-directory
           workspace: git-creds
 
-    - name: gerrit-notify
-      taskRef:
-        kind: Task
-        name: gerrit-ssh-cmd
-      params:
-        - name: GERRIT_PORT
-          value: '{{ .Values.global.gerritSSHPort }}'
-        - name: SSH_GERRIT_COMMAND
-          value: review --message 'Build Started $(params.pipelineUrl)' $(params.changeNumber),$(params.patchsetNumber)
-        # we can trigger build pipeline without GerritPatchSet, so let's skip exit code if Patch doesn't exists
-        - name: ERR_EXIT_CODE
-          value: '0'
-      workspaces:
-        - name: ssh-directory
-          workspace: git-creds
+{{- include "gerrit-notify-build" (dict "gitCredsWorkspace" "git-creds") | nindent 4 }}
 
     - name: get-version
       taskRef:

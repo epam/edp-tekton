@@ -145,6 +145,8 @@ gitServers:
   my-gerrit:
     gitProvider: gerrit
     host: gerrit.com
+    secretRef:
+      name: ci-gerrit
     quickLink:
       enabled: true
     webhook:
@@ -315,6 +317,8 @@ gitServers:
   my-gerrit:
     gitProvider: gerrit
     host: gerrit.com
+    secretRef:
+      name: ci-gerrit
     quickLink:
       enabled: true
     webhook:

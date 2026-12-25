@@ -2,10 +2,6 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-global:
-  # -- Gerrit SSH node port
-  gerritSSHPort: "30003"
-
 tekton:
   # --The resource limits and requests for the Tekton Tasks
   resources:

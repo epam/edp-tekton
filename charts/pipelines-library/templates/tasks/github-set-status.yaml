@@ -33,6 +33,7 @@ spec:
       secret:
         secretName: $(params.GITHUB_TOKEN_SECRET_NAME)
         optional: true
+    {{- include "edp-tekton.gitCustomCAVolume" . | nindent 4 }}
   params:
     - name: GIT_SOURCE_URL
       description: |
@@ -130,6 +131,7 @@ spec:
       volumeMounts:
         - name: githubtoken
           mountPath: /etc/github-set-status
+        {{- include "edp-tekton.gitCustomCAVolumeMount" . | nindent 8 }}
       env:
         - name: GIT_CREDS_BOUND
           value: $(workspaces.git-creds.bound)
@@ -177,12 +179,16 @@ spec:
         import json
         import os
         import re
+        import ssl
         import sys
         import http.client
         import urllib.parse
 
 
         {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
 
 
         def api_endpoint():
@@ -200,7 +206,7 @@ spec:
             if api_host.startswith("http://"):
                 conn = http.client.HTTPConnection(api_host.replace("http://", ""))
             else:
-                conn = http.client.HTTPSConnection(api_host)
+                conn = http.client.HTTPSConnection(api_host, context=tls_context())
             conn.request(
                 method,
                 path,

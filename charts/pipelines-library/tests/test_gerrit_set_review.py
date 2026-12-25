@@ -3,15 +3,13 @@ import http.server
 import json
 import os
 import shutil
-import ssl
 import subprocess
 import sys
-import threading
 
 import pytest
 
 from .helpers import helm_template
-from .task_script import process_table, secret_mounts
+from .task_script import LocalServer, make_certificates, process_table, secret_mounts
 
 CONFIG = """
 global:
@@ -37,19 +35,7 @@ def spec():
 
 @pytest.fixture(scope="module")
 def certificate(tmp_path_factory):
-    directory = tmp_path_factory.mktemp("certificate")
-
-    def openssl(*args):
-        subprocess.run(["openssl", *args], cwd=directory, check=True, capture_output=True)
-
-    (directory / "server.ext").write_text("subjectAltName=DNS:localhost\n")
-    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
-            "-subj", "/CN=private-ca", "-keyout", "ca.key", "-out", "ca.crt")
-    openssl("req", "-new", "-newkey", "rsa:2048", "-nodes",
-            "-subj", "/CN=localhost", "-keyout", "server.key", "-out", "server.csr")
-    openssl("x509", "-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey", "ca.key",
-            "-set_serial", "1", "-days", "2", "-extfile", "server.ext", "-out", "server.crt")
-    return directory
+    return make_certificates(tmp_path_factory.mktemp("certificate"), "private-ca")
 
 
 class Gerrit:
@@ -78,19 +64,11 @@ class Gerrit:
             def log_message(self, *args):
                 pass
 
-        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._server.handle_error = lambda *args: None
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(certificate / "server.crt", certificate / "server.key")
-        self._server.socket = context.wrap_socket(
-            self._server.socket, server_side=True, do_handshake_on_connect=False
-        )
-        self.host = f"localhost:{self._server.server_address[1]}"
-        threading.Thread(target=self._server.serve_forever, args=(0.01,), daemon=True).start()
+        self._server = LocalServer(Handler, certificate / "server.crt", certificate / "server.key")
+        self.host = f"localhost:{self._server.server_port}"
 
     def close(self):
-        self._server.shutdown()
-        self._server.server_close()
+        self._server.close()
 
 
 @pytest.fixture

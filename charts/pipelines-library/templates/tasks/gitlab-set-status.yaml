@@ -33,6 +33,7 @@ spec:
       secret:
         secretName: $(params.GITLAB_TOKEN_SECRET_NAME)
         optional: true
+    {{- include "edp-tekton.gitCustomCAVolume" . | nindent 4 }}
   params:
     - name: GITLAB_HOST_URL
       description: |
@@ -117,16 +118,21 @@ spec:
       volumeMounts:
         - name: gitlabtoken
           mountPath: /etc/gitlab-set-status
+        {{- include "edp-tekton.gitCustomCAVolumeMount" . | nindent 8 }}
       script: |
         #!/usr/libexec/platform-python
 
         import os
+        import ssl
         import sys
         import json
         import http.client
         import urllib.parse
 
         {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
 
 
         GITLAB_TOKEN = read_token(
@@ -201,7 +207,7 @@ spec:
 
         print(f"POST to {GITLAB_HOST}{api_url}")
 
-        conn = http.client.HTTPSConnection(GITLAB_HOST)
+        conn = http.client.HTTPSConnection(GITLAB_HOST, context=tls_context())
         try:
             conn.request("POST", api_url, headers=headers)
 

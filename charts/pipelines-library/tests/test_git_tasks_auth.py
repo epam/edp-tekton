@@ -5,7 +5,6 @@ import os
 import pathlib
 import re
 import shutil
-import ssl
 import subprocess
 import threading
 import uuid
@@ -13,7 +12,7 @@ import uuid
 import pytest
 
 from .helpers import helm_template
-from .task_script import process_table
+from .task_script import LocalServer, process_table
 
 CONFIG = """
 global:
@@ -122,20 +121,11 @@ class GitServer:
             def log_message(self, *args):
                 pass
 
-        self._server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        self._server.handle_error = lambda *args: None
-        if certificate:
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            context.load_cert_chain(certificate)
-            self._server.socket = context.wrap_socket(
-                self._server.socket, server_side=True, do_handshake_on_connect=False
-            )
-        self.port = self._server.server_address[1]
-        threading.Thread(target=self._server.serve_forever, daemon=True).start()
+        self._server = LocalServer(Handler, certificate)
+        self.port = self._server.server_port
 
     def close(self):
-        self._server.shutdown()
-        self._server.server_close()
+        self._server.close()
 
     def _authorized(self, header):
         if not header:
@@ -721,7 +711,10 @@ def test_git_cli_without_origin_uses_the_ssh_directory(sandbox):
     _assert_ssh_directory_copied(sandbox)
 
 
-@pytest.mark.parametrize("task", ["git-clone", "git-cli", "gerrit-set-review"])
+@pytest.mark.parametrize("task", [
+    "git-clone", "git-cli", "gerrit-set-review", "github-set-status",
+    "gitlab-set-status", "gitlab-set-label", "bitbucket-set-status",
+])
 def test_the_custom_ca_secret_is_optional(tasks, task):
     spec = tasks[task]["spec"]
     volume = next(v for v in spec["volumes"] if v["name"] == "custom-ca")

@@ -30,3 +30,23 @@ def source_host(name, source_url):
         sys.exit("No usable host in " + name)
     return "{}:{}".format(host, port) if port else host
 {{- end -}}
+
+{{/*
+Script imports: os, ssl, sys. Python 3.6 syntax: the GitLab tasks run platform-python.
+Step volume mount: edp-tekton.gitCustomCAVolumeMount.
+*/}}
+{{- define "edp-tekton.tlsContextScript" -}}
+CUSTOM_CA = "/etc/custom-certs/ca.crt"
+
+
+def tls_context():
+    context = ssl.create_default_context()
+    if os.path.exists(CUSTOM_CA) and os.path.getsize(CUSTOM_CA):
+        try:
+            context.load_verify_locations(CUSTOM_CA)
+        except ssl.SSLError as error:
+            sys.exit("No usable CA certificate in {}: {}".format(CUSTOM_CA, error))
+        # The strict check of Python 3.13 rejects private CAs that Git accepts.
+        context.verify_flags &= ~ssl.VERIFY_X509_STRICT
+    return context
+{{- end -}}

@@ -33,6 +33,7 @@ spec:
       secret:
         secretName: $(params.BITBUCKET_TOKEN_SECRET_NAME)
         optional: true
+    {{- include "edp-tekton.gitCustomCAVolume" . | nindent 4 }}
   params:
     - name: BITBUCKET_HOST_URL
       description: |
@@ -118,6 +119,7 @@ spec:
       volumeMounts:
         - name: bitbuckettoken
           mountPath: /etc/bitbucket-set-status
+        {{- include "edp-tekton.gitCustomCAVolumeMount" . | nindent 8 }}
       env:
         - name: GIT_CREDS_BOUND
           value: $(workspaces.git-creds.bound)
@@ -162,12 +164,16 @@ spec:
 
         import json
         import os
+        import ssl
         import sys
         import http.client
         import urllib.parse
 
 
         {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
 
 
         bitbucket_token = read_token(
@@ -241,7 +247,7 @@ spec:
         if "$(params.BITBUCKET_HOST_URL)".startswith("http://"):
             conn = http.client.HTTPConnection("$(params.BITBUCKET_HOST_URL)".replace("http://", ""))
         else:
-            conn = http.client.HTTPSConnection("$(params.BITBUCKET_HOST_URL)")
+            conn = http.client.HTTPSConnection("$(params.BITBUCKET_HOST_URL)", context=tls_context())
 
         # Send the request
         conn.request("POST", status_url, body=json.dumps(data), headers=headers)

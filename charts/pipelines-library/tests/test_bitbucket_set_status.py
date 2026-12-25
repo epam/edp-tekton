@@ -105,7 +105,7 @@ def test_secrets_of_the_task_are_optional(rendered):
 
     workspace = next(w for w in spec["workspaces"] if w["name"] == "git-creds")
     assert workspace["optional"] is True
-    assert spec["volumes"] == [{
+    assert [v for v in spec["volumes"] if v["name"] != "custom-ca"] == [{
         "name": "bitbuckettoken",
         "secret": {"secretName": "$(params.BITBUCKET_TOKEN_SECRET_NAME)", "optional": True},
     }]

@@ -88,17 +88,10 @@ spec:
         {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
 
 
-        CUSTOM_CA = "/etc/custom-certs/ca.crt"
+        {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
+
+
         VOTES = {"-1": -1, "0": 0, "+1": 1}
-
-
-        def tls_context():
-            context = ssl.create_default_context()
-            if os.path.exists(CUSTOM_CA):
-                context.load_verify_locations(CUSTOM_CA)
-                # The strict check of Python 3.13 rejects private CAs that Git accepts.
-                context.verify_flags &= ~ssl.VERIFY_X509_STRICT
-            return context
 
 
         def number_from_env(name):

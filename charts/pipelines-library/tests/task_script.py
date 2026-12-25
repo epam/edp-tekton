@@ -1,8 +1,11 @@
+import http.server
 import json
 import os
 import pathlib
+import ssl
 import subprocess
 import sys
+import threading
 
 RUNNER = """
 import http.client, io, json, os, runpy, sys, urllib.parse, urllib.request
@@ -18,7 +21,7 @@ class Response:
 
 def connection(scheme):
     class Connection:
-        def __init__(self, host):
+        def __init__(self, host, context=None):
             self.host = host
 
         def request(self, method, url, body=None, headers=None):
@@ -80,6 +83,50 @@ def run_script(tmp_path, script, env=None, status=201, get=None):
     )
     requests = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     return result.returncode, result.stdout, requests
+
+
+def make_certificates(directory, ca_name, strict=False):
+    """ca.crt, and server.crt with server.key for localhost, signed by this CA.
+
+    strict: the CA passes the strict X.509 check of Python 3.13, as a public root does.
+    """
+    def openssl(*args):
+        subprocess.run(["openssl", *args], cwd=directory, check=True, capture_output=True)
+
+    ca_extensions = ["-addext", "keyUsage=critical,keyCertSign,cRLSign"] if strict else []
+    server_extensions = ["subjectAltName=DNS:localhost"]
+    if strict:
+        server_extensions.append("authorityKeyIdentifier=keyid")
+    (directory / "server.ext").write_text("\n".join(server_extensions) + "\n")
+    openssl("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2",
+            "-subj", f"/CN={ca_name}", *ca_extensions, "-keyout", "ca.key", "-out", "ca.crt")
+    openssl("req", "-new", "-newkey", "rsa:2048", "-nodes",
+            "-subj", "/CN=localhost", "-keyout", "server.key", "-out", "server.csr")
+    openssl("x509", "-req", "-in", "server.csr", "-CA", "ca.crt", "-CAkey", "ca.key",
+            "-set_serial", "1", "-days", "2", "-extfile", "server.ext", "-out", "server.crt")
+    return directory
+
+
+class LocalServer(http.server.ThreadingHTTPServer):
+    """A server on a free port of 127.0.0.1. With certfile: HTTPS."""
+
+    def __init__(self, handler, certfile=None, keyfile=None):
+        super().__init__(("127.0.0.1", 0), handler)
+        if certfile:
+            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context.load_cert_chain(certfile, keyfile)
+            self.socket = context.wrap_socket(
+                self.socket, server_side=True, do_handshake_on_connect=False
+            )
+        # shutdown() waits for the poll interval: 0.5 s by default.
+        threading.Thread(target=self.serve_forever, args=(0.01,), daemon=True).start()
+
+    def handle_error(self, request, client_address):
+        pass
+
+    def close(self):
+        self.shutdown()
+        self.server_close()
 
 
 def process_table():

@@ -11,6 +11,10 @@ spec:
       value: "FETCH_HEAD"
     - name: gerritproject
       value: "$(body.change.project)"
+    - name: gitrepositoryurl
+      value: "$(extensions.gitServer.cloneUrl)"
+    - name: gitSecretName
+      value: "$(extensions.gitServer.secretName)"
     - name: gerritrefspec
       value: "$(body.patchSet.ref)"
     - name: targetBranch

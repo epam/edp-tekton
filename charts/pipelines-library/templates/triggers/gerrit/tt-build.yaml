@@ -14,6 +14,10 @@ spec:
       description: Target branch of Change
     - name: gerritproject
       description: Gerrit project name
+    - name: gitrepositoryurl
+      description: Clone URL of the repository. Populated by krci interceptor
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds. Populated by krci interceptor
     - name: codebase
       description: Codebase name used in pipeline
     - name: codebasebranch
@@ -62,7 +66,7 @@ spec:
           name: $(tt.params.pipelineName)
         params:
           - name: git-source-url
-            value: "ssh://edp-ci@{{ .Values.global.gerritHost }}:{{ .Values.global.gerritSSHPort }}/$(tt.params.gerritproject)"
+            value: $(tt.params.gitrepositoryurl)
           - name: git-source-revision
             value: $(tt.params.gitrevision)
           - name: CODEBASE_NAME
@@ -89,5 +93,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: gerrit-ciuser-sshkey
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

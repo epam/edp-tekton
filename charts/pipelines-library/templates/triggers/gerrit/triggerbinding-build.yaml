@@ -13,6 +13,10 @@ spec:
       value: "$(body.change.branch)"
     - name: gerritproject
       value: "$(body.change.project)"
+    - name: gitrepositoryurl
+      value: "$(extensions.gitServer.cloneUrl)"
+    - name: gitSecretName
+      value: "$(extensions.gitServer.secretName)"
     - name: changeNumber
       value: "$(body.change.number)"
     - name: patchsetNumber

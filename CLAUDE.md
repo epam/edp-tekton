@@ -124,16 +124,16 @@ Gerrit: no event type filter, no signature check. BitBucket: no CEL filter.
 - Dynamic pipeline name from `extensions.pipelines.{type}`
 - Labels for UI filtering (`codebase`, `pipelinetype`, `codebasebranch`)
 - Ephemeral workspace PVC per run
-- Workspace `git-creds`: the secret named by the param `gitSecretName`, no default. Review and build: from `extensions.gitServer.secretName`. Security and autotests: from the caller. Gerrit: `gerrit-ciuser-sshkey`
-- Clone URL (`gitrepositoryurl`) from `extensions.gitServer.cloneUrl`. Gerrit: built in the template
+- Workspace `git-creds`: the secret named by the param `gitSecretName`, no default. Review and build: from `extensions.gitServer.secretName`. Security and autotests: from the caller
+- Clone URL (`gitrepositoryurl`) from `extensions.gitServer.cloneUrl`
 
 #### VCS Provider Differences
 
 | Aspect | GitHub | GitLab | Gerrit | BitBucket |
 |--------|--------|--------|--------|-----------|
-| Build Event Filter | `merged == true` | `action: merge` | `status: NEW` | `pullrequest:fulfilled` |
+| Build Event Filter | `merged == true` | `action: merge` | `status: MERGED` | `pullrequest:fulfilled` |
 | Interceptor | ClusterInterceptor | ClusterInterceptor | CEL only | Custom ClusterInterceptor |
-| Secret | From the GitServer | From the GitServer | `gerrit-ciuser-sshkey` | From the GitServer |
+| Secret | From the GitServer | From the GitServer | From the GitServer | From the GitServer |
 
 #### Critical Facts
 

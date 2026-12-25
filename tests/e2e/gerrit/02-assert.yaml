@@ -5,6 +5,16 @@ metadata:
 status:
   readyReplicas: 1
 
+# GitServer
+---
+apiVersion: v2.edp.epam.com/v1
+kind: GitServer
+metadata:
+  name: my-gerrit
+spec:
+  secretRef:
+    name: ci-gerrit
+
 # EventListener
 ---
 apiVersion: apps/v1

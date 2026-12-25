@@ -12,6 +12,10 @@ spec:
       default: master
     - name: gerritproject
       description: Gerrit project name
+    - name: gitrepositoryurl
+      description: Clone URL of the repository. Populated by krci interceptor
+    - name: gitSecretName
+      description: Secret of the GitServer, bound to the workspace git-creds. Populated by krci interceptor
     - name: gerritrefspec
       description: Gerrit PatchSet Reference in format "refs/changes/62/62/2"
     - name: targetBranch
@@ -68,7 +72,7 @@ spec:
           name: $(tt.params.pipelineName)
         params:
           - name: git-source-url
-            value: "ssh://edp-ci@{{ .Values.global.gerritHost }}:{{ .Values.global.gerritSSHPort }}/$(tt.params.gerritproject)"
+            value: $(tt.params.gitrepositoryurl)
           - name: git-source-revision
             value: $(tt.params.gitrevision)
           - name: git-refspec
@@ -99,5 +103,5 @@ spec:
             subPath: codebase
           - name: git-creds
             secret:
-              secretName: gerrit-ciuser-sshkey
+              secretName: $(tt.params.gitSecretName)
 {{ end }}

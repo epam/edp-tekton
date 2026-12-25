@@ -7,6 +7,8 @@ import pytest
 from .helpers import helm_template
 
 PROVIDERS = ["github", "gitlab", "bitbucket"]
+# Gerrit has no stock interceptor and no webhook secret.
+ALL_TEMPLATE_PROVIDERS = [*PROVIDERS, "gerrit"]
 
 ALL_PROVIDERS = """
 global:
@@ -25,6 +27,7 @@ EVENT_TYPES = {
     "bitbucket-build": ["pullrequest:fulfilled"],
     "bitbucket-review": ["pullrequest:created", "pullrequest:comment_created", "pullrequest:updated"],
 }
+ALL_TRIGGERS = [*EVENT_TYPES, "gerrit-build", "gerrit-review"]
 
 GIT_SERVERS = [
     ("team-a-app", "https://git.example.com/org/app.git"),
@@ -100,7 +103,7 @@ def test_stock_interceptor_filters_event_types_only(rendered, name):
     assert stock_params(trigger) == {"eventTypes": EVENT_TYPES[name]}
 
 
-@pytest.mark.parametrize("name", EVENT_TYPES)
+@pytest.mark.parametrize("name", ALL_TRIGGERS)
 def test_edp_interceptor_runs_in_every_trigger(rendered, name):
     interceptors = [i["ref"] for i in rendered["trigger"][name]["spec"]["interceptors"]]
 
@@ -108,7 +111,7 @@ def test_edp_interceptor_runs_in_every_trigger(rendered, name):
 
 
 @pytest.mark.parametrize("secret_name, clone_url", GIT_SERVERS)
-@pytest.mark.parametrize("name", EVENT_TYPES)
+@pytest.mark.parametrize("name", ALL_TRIGGERS)
 def test_run_uses_secret_and_url_of_the_resolved_git_server(rendered, name, secret_name, clone_url):
     trigger = rendered["trigger"][name]
     extensions = {"gitServer": {"name": "any", "secretName": secret_name, "cloneUrl": clone_url}}
@@ -121,7 +124,7 @@ def test_run_uses_secret_and_url_of_the_resolved_git_server(rendered, name, secr
 
 
 @pytest.mark.parametrize("name", ["security-template", "run-autotests"])
-@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.parametrize("provider", ALL_TEMPLATE_PROVIDERS)
 def test_template_without_a_trigger_binds_the_secret_param(rendered, provider, name):
     template = rendered["triggertemplate"][f"{provider}-{name}"]
 
@@ -131,12 +134,37 @@ def test_template_without_a_trigger_binds_the_secret_param(rendered, provider, n
 
 
 @pytest.mark.parametrize("name", ["review-template", "build-template", "security-template", "run-autotests"])
-@pytest.mark.parametrize("provider", PROVIDERS)
+@pytest.mark.parametrize("provider", ALL_TEMPLATE_PROVIDERS)
 def test_secret_param_has_no_default(rendered, provider, name):
     params = rendered["triggertemplate"][f"{provider}-{name}"]["spec"]["params"]
 
     (param,) = [p for p in params if p["name"] == "gitSecretName"]
     assert "default" not in param
+
+
+def test_gerrit_security_run_clones_the_given_url(rendered):
+    template = rendered["triggertemplate"]["gerrit-security-template"]
+
+    run = pipeline_run(
+        template, {"gitrepositoryurl": "https://git.example.com/org/app.git", "gitSecretName": "team-a-app"}
+    )
+
+    assert source_url(run) == "https://git.example.com/org/app.git"
+
+
+def test_gerrit_security_pipeline_clones_the_url_param(rendered):
+    pipeline = rendered["pipeline"]["gerrit-security-scan"]["spec"]
+
+    (fetch,) = [t for t in pipeline["tasks"] if t["name"] == "fetch-repository"]
+    assert "git-source-url" in [p["name"] for p in pipeline["params"]]
+    assert {"name": "url", "value": "$(params.git-source-url)"} in fetch["params"]
+
+
+def test_gerrit_autotests_sample_url_is_https(rendered):
+    run = pipeline_run(rendered["triggertemplate"]["gerrit-run-autotests"], {"gitSecretName": "team-a-app"})
+
+    # The portal replaces a URL that holds "<".
+    assert source_url(run) == "https://<gerrit-host>/autotests.git"
 
 
 def test_github_autotests_sample_url_is_https(rendered):
@@ -150,7 +178,18 @@ def test_trigger_resources_have_no_fixed_secret_name(rendered):
         f"{kind}/{name}"
         for kind in ("trigger", "triggerbinding", "triggertemplate")
         for name, resource in rendered[kind].items()
-        if re.search(r"\bci-(github|gitlab|bitbucket)\b", json.dumps(resource))
+        if re.search(r"\bci-(github|gitlab|bitbucket|gerrit)\b|gerrit-ciuser", json.dumps(resource))
+    ]
+
+    assert fixed == []
+
+
+def test_gerrit_trigger_resources_have_no_ssh_address(rendered):
+    fixed = [
+        f"{kind}/{name}"
+        for kind in ("trigger", "triggerbinding", "triggertemplate")
+        for name, resource in rendered[kind].items()
+        if name.startswith("gerrit-") and "ssh://" in json.dumps(resource)
     ]
 
     assert fixed == []
@@ -192,14 +231,6 @@ gitServers:
 
     for kind in ("trigger", "triggerbinding", "triggertemplate"):
         assert several[kind] == rendered[kind], kind
-
-
-@pytest.mark.parametrize("name", ["review-template", "build-template", "security-template", "run-autotests"])
-def test_gerrit_templates_keep_their_secret(rendered, name):
-    template = rendered["triggertemplate"][f"gerrit-{name}"]
-
-    assert "gitSecretName" not in json.dumps(template)
-    assert git_creds_secret(template["spec"]["resourcetemplates"][0]) == "gerrit-ciuser-sshkey"
 
 
 def test_github_owners_check_names_its_secret():
@@ -253,5 +284,5 @@ def test_pipelines_name_the_trigger_template_of_their_provider(rendered):
             wrong[name] = template
 
     assert wrong == TEMPLATE_LABEL_EXCEPTIONS
-    assert checked == {(p, k) for p in [*PROVIDERS, "gerrit"] for k in ("build", "review")}
+    assert checked == {(p, k) for p in ALL_TEMPLATE_PROVIDERS for k in ("build", "review")}
     assert {f"{p}-{k}-template" for p, k in checked} <= rendered["triggertemplate"].keys()

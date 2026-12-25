@@ -167,11 +167,6 @@ global:
     - github
     - gitlab
 
-  # -- Gerrit SSH node port, must be specified if gerrit is enabled
-  # gerritSSHPort: "30003"
-  # -- Gerrit Host. No template reads this value.
-  gerritHost: "gerrit"
-
   # -- a cluster DNS wildcard name
   dnsWildCard: ""
 
@@ -555,9 +550,9 @@ ctLint:
       truthy:
         level: warning
 
-# Covered already: the secrets of the gitServers entries, ci-<provider> of each
-# enabled provider, and gerrit-ciuser-sshkey with gerrit. Add the secret name of
-# any other GitServer, or the interceptor and the reporter cannot read it.
+# Covered already: the secrets of the gitServers entries and ci-<provider> of each
+# enabled provider. Add the secret name of any other GitServer, or the interceptor
+# and the reporter cannot read it.
 # -- Additional git server secret names the interceptor and the reporter are allowed to read
 extraGitServerSecretNames: []
 # extraGitServerSecretNames:
@@ -568,7 +563,7 @@ extraGitServerSecretNames: []
 # the GitServer will not be created.
 # An entry takes secretRef (HTTPS) or nameSshKeySecret (SSH, default ci-<gitProvider>).
 # With secretRef the GitServer gets no gitUser, sshPort or nameSshKeySecret.
-# A github entry requires secretRef. A bitbucket entry supports nameSshKeySecret only.
+# A github or gerrit entry requires secretRef. A bitbucket entry supports nameSshKeySecret only.
 gitServers: {}
 #   my-github:
 #     gitProvider: github

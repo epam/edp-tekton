@@ -103,6 +103,8 @@ gitServers:
   my-gerrit:
     gitProvider: gerrit
     host: gerrit.example.com
+    secretRef:
+      name: ci-gerrit
     quickLink:
       enabled: true
     webhook:

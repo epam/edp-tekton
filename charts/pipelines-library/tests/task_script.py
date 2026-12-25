@@ -1,5 +1,6 @@
 import json
 import os
+import pathlib
 import subprocess
 import sys
 
@@ -57,7 +58,7 @@ def secret_mounts(tmp_path, **secrets):
         if files is not None:
             mounts[name].mkdir()
             for key, value in files.items():
-                (mounts[name] / key).write_text(value)
+                (mounts[name] / key).write_bytes(value if isinstance(value, bytes) else value.encode())
     return mounts
 
 
@@ -79,3 +80,23 @@ def run_script(tmp_path, script, env=None, status=201, get=None):
     )
     requests = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     return result.returncode, result.stdout, requests
+
+
+def process_table():
+    """Arguments and environment of all processes. None: the system does not permit it."""
+    proc = pathlib.Path("/proc")
+    if (proc / "self" / "environ").exists():
+        table = []
+        for file in [*proc.glob("[0-9]*/cmdline"), *proc.glob("[0-9]*/environ")]:
+            try:
+                table.append(file.read_bytes().decode(errors="replace"))
+            except OSError:
+                continue
+        return "\n".join(table)
+    try:
+        result = subprocess.run(
+            ["ps", "axeww", "-o", "command"], capture_output=True, text=True
+        )
+    except PermissionError:
+        return None
+    return result.stdout if result.returncode == 0 else None

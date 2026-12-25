@@ -88,7 +88,6 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 | global.gatewayApi | object | `{"gatewayName":"main-gateway","gatewayNamespace":"envoy-gateway-system"}` | Gateway API parent Gateway that EventListener HTTPRoutes attach to (nginx-ingress -> Envoy Gateway migration). Used only when a gitServer sets eventListener.httproute.enabled=true; ignored otherwise. |
 | global.gatewayApi.gatewayName | string | `"main-gateway"` | Name of the parent Gateway resource |
 | global.gatewayApi.gatewayNamespace | string | `"envoy-gateway-system"` | Namespace of the parent Gateway resource |
-| global.gerritHost | string | `"gerrit"` | Gerrit Host. No template reads this value. |
 | global.gitProviders | list | `["bitbucket","gerrit","github","gitlab"]` | Deploy Kubernetes Resources for the specific Git Provider. Can be gerrit, gitlab, github (default) |
 | global.platform | string | `"kubernetes"` | platform type that can be "kubernetes" or "openshift" |
 | image.digest | string | `""` | Image digest for an immutable reference, e.g. sha256:abc123. When set, the image is deployed as :tag@digest. |

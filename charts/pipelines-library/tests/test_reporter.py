@@ -271,7 +271,6 @@ global:
         "ci-gerrit",
         "ci-github",
         "ci-gitlab",
-        "gerrit-ciuser-sshkey",
     ]
 
 

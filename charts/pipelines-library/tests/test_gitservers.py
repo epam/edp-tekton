@@ -84,18 +84,18 @@ UPGRADE_GUIDE = (
     "fields",
     [
         "",
-        "    nameSshKeySecret: ci-github",
+        "    nameSshKeySecret: my-ssh-secret",
         "    secretRef: {}",
         '    secretRef:\n      name: ""',
     ],
 )
-def test_github_git_server_without_secret_ref_fails_the_render(fields):
+@pytest.mark.parametrize("provider, title", [("github", "GitHub"), ("gerrit", "Gerrit")])
+def test_git_server_without_secret_ref_fails_the_render(provider, title, fields):
     with pytest.raises(CalledProcessError) as error:
-        helm_template(git_server_values("github", fields))
+        helm_template(git_server_values(provider, fields))
 
     message = error.value.stderr.decode()
-    assert "my-server" in message
-    assert "secretRef" in message
+    assert f"my-server: a {title} GitServer requires secretRef.name" in message
     assert UPGRADE_GUIDE in message
 
 

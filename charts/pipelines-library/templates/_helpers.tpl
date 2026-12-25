@@ -324,8 +324,7 @@ not fall back to ci-<provider>.
 {{- end -}}
 
 {{/*
-ci-<provider> and gerrit-ciuser-sshkey are the names that the portal derives for
-its GitServers.
+ci-<provider> is the name that the portal derives for its GitServers.
 */}}
 {{- define "edp-tekton.gitServerSecretNames" -}}
 {{- $names := list -}}
@@ -337,9 +336,6 @@ its GitServers.
 {{- end -}}
 {{- range $provider := $providers -}}
 {{- $names = append $names (printf "ci-%s" $provider) -}}
-{{- if eq $provider "gerrit" -}}
-{{- $names = append $names "gerrit-ciuser-sshkey" -}}
-{{- end -}}
 {{- end -}}
 {{- $names = concat $names (.Values.extraGitServerSecretNames | default list) -}}
 {{- $names | uniq | sortAlpha | toJson -}}

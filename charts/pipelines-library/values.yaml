@@ -259,20 +259,17 @@ reporter:
     runAsUser: 65532
     runAsGroup: 65532
 
-  # -- Additional volumes, e.g. a ConfigMap with a private CA certificate for git servers with self-signed TLS
-  extraVolumes: []
-  # extraVolumes:
-  #   - name: git-ca
-  #     configMap:
-  #       name: git-ca
+  caCerts:
+    # -- Trust the CA certificates of an existing secret in the reporter Pod, in addition to the system roots. The Pod reads them at start: restart the Deployment after a CA change
+    enabled: false
+    # -- Name of the secret. Each key holds PEM certificates. The Pod does not start without the secret. Tasks ignore this value: they read the key ca.crt of custom-ca-certificates
+    secret: custom-ca-certificates
 
-  # -- Additional volume mounts, e.g. mount a private CA into /etc/ssl/certs to trust it
+  # -- Additional volumes of the reporter Pod. Private CA of the Git servers: see caCerts
+  extraVolumes: []
+
+  # -- Additional volume mounts
   extraVolumeMounts: []
-  # extraVolumeMounts:
-  #   - name: git-ca
-  #     mountPath: /etc/ssl/certs/git-ca.crt
-  #     subPath: ca.crt
-  #     readOnly: true
 
   # -- The resource limits and requests for the Tekton Reporter
   resources:
@@ -438,21 +435,17 @@ interceptor:
     runAsUser: 65532
     runAsGroup: 65532
 
-  # -- Additional volumes, e.g. a ConfigMap with a private CA certificate for git servers
-  # with self-signed TLS (required for pipelines.queue.enabled against such servers)
-  extraVolumes: []
-  # extraVolumes:
-  #   - name: git-ca
-  #     configMap:
-  #       name: git-ca
+  caCerts:
+    # -- Trust the CA certificates of an existing secret in the interceptor Pod, in addition to the system roots. The Pod reads them at start: restart the Deployment after a CA change. pipelines.queue.enabled with a Git server behind a private CA needs the CA in this Pod
+    enabled: false
+    # -- Name of the secret. Each key holds PEM certificates. The Pod does not start without the secret. Tasks ignore this value: they read the key ca.crt of custom-ca-certificates
+    secret: custom-ca-certificates
 
-  # -- Additional volume mounts, e.g. mount a private CA into /etc/ssl/certs to trust it
+  # -- Additional volumes of the interceptor Pod. Private CA of the Git servers: see caCerts
+  extraVolumes: []
+
+  # -- Additional volume mounts
   extraVolumeMounts: []
-  # extraVolumeMounts:
-  #   - name: git-ca
-  #     mountPath: /etc/ssl/certs/git-ca.crt
-  #     subPath: ca.crt
-  #     readOnly: true
 
   # -- The resource limits and requests for the Tekton Interceptor
   resources:

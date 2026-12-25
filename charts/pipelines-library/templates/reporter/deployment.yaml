@@ -43,6 +43,9 @@ spec:
               value: {{ .Values.reporter.commentStrategy | quote }}
             - name: PORTAL_BASE_URL
               value: {{ include "edp-tekton-reporter.portalBaseUrl" . | quote }}
+            {{- if (.Values.reporter.caCerts).enabled }}
+            {{- include "edp-tekton.caCertsEnv" . | nindent 12 }}
+            {{- end }}
           name: tekton-reporter
           securityContext:
             {{- toYaml .Values.reporter.securityContext | nindent 12 }}
@@ -66,13 +69,23 @@ spec:
             periodSeconds: 10
           resources:
             {{- toYaml .Values.reporter.resources | nindent 12 }}
-          {{- with .Values.reporter.extraVolumeMounts }}
+          {{- if or (.Values.reporter.caCerts).enabled .Values.reporter.extraVolumeMounts }}
           volumeMounts:
+            {{- if (.Values.reporter.caCerts).enabled }}
+            {{- include "edp-tekton.caCertsVolumeMount" . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.reporter.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
-      {{- with .Values.reporter.extraVolumes }}
+      {{- if or (.Values.reporter.caCerts).enabled .Values.reporter.extraVolumes }}
       volumes:
+        {{- if (.Values.reporter.caCerts).enabled }}
+        {{- include "edp-tekton.caCertsVolume" .Values.reporter.caCerts | nindent 8 }}
+        {{- end }}
+        {{- with .Values.reporter.extraVolumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.reporter.nodeSelector }}
       nodeSelector:

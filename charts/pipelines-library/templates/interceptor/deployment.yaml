@@ -53,6 +53,9 @@ spec:
               value: {{ include "edp-tekton.portalBaseUrl" . | quote }}
             - name: LOG_LEVEL
               value: {{ .Values.interceptor.logLevel | default "info" | quote }}
+            {{- if (.Values.interceptor.caCerts).enabled }}
+            {{- include "edp-tekton.caCertsEnv" . | nindent 12 }}
+            {{- end }}
           name: tekton-triggers-edp-interceptor
           securityContext:
             {{- toYaml .Values.interceptor.securityContext | nindent 12 }}
@@ -74,13 +77,23 @@ spec:
             timeoutSeconds: 5
           resources:
             {{- toYaml .Values.interceptor.resources | nindent 12 }}
-          {{- with .Values.interceptor.extraVolumeMounts }}
+          {{- if or (.Values.interceptor.caCerts).enabled .Values.interceptor.extraVolumeMounts }}
           volumeMounts:
+            {{- if (.Values.interceptor.caCerts).enabled }}
+            {{- include "edp-tekton.caCertsVolumeMount" . | nindent 12 }}
+            {{- end }}
+            {{- with .Values.interceptor.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
+            {{- end }}
           {{- end }}
-      {{- with .Values.interceptor.extraVolumes }}
+      {{- if or (.Values.interceptor.caCerts).enabled .Values.interceptor.extraVolumes }}
       volumes:
+        {{- if (.Values.interceptor.caCerts).enabled }}
+        {{- include "edp-tekton.caCertsVolume" .Values.interceptor.caCerts | nindent 8 }}
+        {{- end }}
+        {{- with .Values.interceptor.extraVolumes }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.interceptor.nodeSelector }}
       nodeSelector:

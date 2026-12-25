@@ -418,3 +418,24 @@ if [ -n "$(params.COMMIT_HASH)" ]; then
   DD_COMMIT_HASH_ARG="-F commit_hash=$(params.COMMIT_HASH)"
 fi
 {{- end -}}
+
+{{- define "edp-tekton.caCertsEnv" -}}
+# SSL_CERT_DIR replaces the default certificate directories of Go.
+- name: SSL_CERT_DIR
+  value: /etc/ssl/certs:/etc/ssl/custom-certs
+{{- end -}}
+
+{{- define "edp-tekton.caCertsVolumeMount" -}}
+- name: ca-certs
+  mountPath: /etc/ssl/custom-certs
+  readOnly: true
+{{- end -}}
+
+{{/*
+Input: the value caCerts of the component. Values kept by --reuse-values can have no secret.
+*/}}
+{{- define "edp-tekton.caCertsVolume" -}}
+- name: ca-certs
+  secret:
+    secretName: {{ .secret | default "custom-ca-certificates" }}
+{{- end -}}

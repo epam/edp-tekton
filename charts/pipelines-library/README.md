@@ -95,10 +95,12 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 | image.repository | string | `"epamedp/edp-tekton"` | KubeRocketCI edp-tekton Docker image name. The released image can be found on [Dockerhub](https://hub.docker.com/r/epamedp/edp-tekton) |
 | image.tag | string | `""` | Overrides the image tag whose default is the chart appVersion. |
 | interceptor.affinity | object | `{}` | Affinity settings for pod assignment |
+| interceptor.caCerts.enabled | bool | `false` | Trust the CA certificates of an existing secret in the interceptor Pod, in addition to the system roots. The Pod reads them at start: restart the Deployment after a CA change. pipelines.queue.enabled with a Git server behind a private CA needs the CA in this Pod |
+| interceptor.caCerts.secret | string | `"custom-ca-certificates"` | Name of the secret. Each key holds PEM certificates. The Pod does not start without the secret. Tasks ignore this value: they read the key ca.crt of custom-ca-certificates |
 | interceptor.enabled | bool | `true` | Deploy KubeRocketCI interceptor as a part of pipeline library when true. Default: true |
 | interceptor.extraSecretNames | list | `[]` | Additional secret names only the interceptor is allowed to read |
-| interceptor.extraVolumeMounts | list | `[]` | Additional volume mounts, e.g. mount a private CA into /etc/ssl/certs to trust it |
-| interceptor.extraVolumes | list | `[]` | Additional volumes, e.g. a ConfigMap with a private CA certificate for git servers with self-signed TLS (required for pipelines.queue.enabled against such servers) |
+| interceptor.extraVolumeMounts | list | `[]` | Additional volume mounts |
+| interceptor.extraVolumes | list | `[]` | Additional volumes of the interceptor Pod. Private CA of the Git servers: see caCerts |
 | interceptor.imagePullSecrets | list | `[]` |  |
 | interceptor.logLevel | string | `"info"` | Interceptor log level (debug, info, warn, error). debug additionally logs the full webhook request/response payloads. |
 | interceptor.nameOverride | string | `"tekton-interceptor"` |  |
@@ -147,10 +149,12 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 | pipelines.timeouts.pipeline | string | `"1h10m0s"` | Maximum duration of the whole PipelineRun, tasks and finally combined. The default is the 60m tasks get from Tekton's default-timeout-minutes plus the `finally` reservation, so the reporter's headroom does not shorten existing builds. |
 | portalHost | string | `""` | Portal host used to build pipeline links in commit statuses and reporter PR comments. Set this when the krci-portal ingress uses a custom host. If left empty, defaults to the krci-portal chart's default host krci-portal-<namespace>.<global.dnsWildCard>. |
 | reporter.affinity | object | `{}` | Affinity settings for pod assignment |
+| reporter.caCerts.enabled | bool | `false` | Trust the CA certificates of an existing secret in the reporter Pod, in addition to the system roots. The Pod reads them at start: restart the Deployment after a CA change |
+| reporter.caCerts.secret | string | `"custom-ca-certificates"` | Name of the secret. Each key holds PEM certificates. The Pod does not start without the secret. Tasks ignore this value: they read the key ca.crt of custom-ca-certificates |
 | reporter.commentStrategy | string | `"update"` | Report comment strategy: 'update' edits the previous report comment of the same pull request, 'new' always creates a new comment, 'recreate' creates a new comment at the bottom of the thread and deletes the previous report comments |
 | reporter.enabled | bool | `true` | Deploy the Tekton Reporter as a part of the pipeline library when true. Default: true |
-| reporter.extraVolumeMounts | list | `[]` | Additional volume mounts, e.g. mount a private CA into /etc/ssl/certs to trust it |
-| reporter.extraVolumes | list | `[]` | Additional volumes, e.g. a ConfigMap with a private CA certificate for git servers with self-signed TLS |
+| reporter.extraVolumeMounts | list | `[]` | Additional volume mounts |
+| reporter.extraVolumes | list | `[]` | Additional volumes of the reporter Pod. Private CA of the Git servers: see caCerts |
 | reporter.imagePullSecrets | list | `[]` |  |
 | reporter.logsReporting | bool | `false` | Publish trailing log lines of failed steps in pull request report comments. Disabled by default so pipeline output, which may carry secrets, is not republished to the VCS; the reporter then also stops reading pod logs and is not granted pods/log access. When enabled, a single PipelineRun or a whole GitServer can still opt out (or back in) via the `app.edp.epam.com/reporter-logs: "true"/"false"` annotation; the PipelineRun annotation wins over the GitServer one. Default: false |
 | reporter.nameOverride | string | `"tekton-reporter"` |  |

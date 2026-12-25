@@ -60,7 +60,7 @@ def _run(monkeypatch, **overrides):
     requests = []
 
     class _Connection:
-        def __init__(self, host):
+        def __init__(self, host, context=None):
             self.host = host
 
         def request(self, method, url, headers=None):

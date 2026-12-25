@@ -14,11 +14,12 @@ def kind_builder(helm_chart):
     return results
 
 
-def helm_template(config):
+def helm_template(config, show_only=()):
     with tempfile.NamedTemporaryFile() as temp:
         with open(temp.name, "w") as values:
             values.write(config)
         helm_cmd = f"helm template release-name -f {temp.name} ./charts/pipelines-library --namespace=ns"
+        helm_cmd += "".join(f" --show-only {template}" for template in show_only)
         output = check_output(helm_cmd.split(), stderr=PIPE)
         helm_chart = yaml.load_all(output, Loader=yaml.FullLoader)
 

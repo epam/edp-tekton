@@ -137,12 +137,15 @@ def test_secrets_of_the_task_are_optional(rendered, task):
 
     workspace = next(w for w in spec["workspaces"] if w["name"] == "git-creds")
     assert workspace["optional"] is True
-    assert spec["volumes"] == [{
+    assert [v for v in spec["volumes"] if v["name"] != "custom-ca"] == [{
         "name": "gitlabtoken",
         "secret": {"secretName": "$(params.GITLAB_TOKEN_SECRET_NAME)", "optional": True},
     }]
     step = spec["steps"][0]
-    assert step["volumeMounts"] == [{"name": "gitlabtoken", "mountPath": f"/etc/{task}"}]
+    assert step["volumeMounts"] == [
+        {"name": "gitlabtoken", "mountPath": f"/etc/{task}"},
+        {"name": "custom-ca", "mountPath": "/etc/custom-certs", "readOnly": True},
+    ]
     assert not [e for e in step.get("env", []) if "secretKeyRef" in e.get("valueFrom", {})]
 
 

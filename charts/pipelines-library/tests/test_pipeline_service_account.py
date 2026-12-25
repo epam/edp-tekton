@@ -52,7 +52,7 @@ def test_runs_use_interceptor_resolved_service_account():
 def test_fixed_trigger_templates_use_scoped_service_accounts():
     r = helm_template(ALL_PROVIDERS)
 
-    expected = {"tekton-cd": ["clean", "deploy", "deploy-ansible", "deploy-ansible-awx",
+    expected = {"tekton-cd": ["clean", "deploy", "deploy-ansible-awx",
                               "deploy-diff-approve", "deploy-with-approve", "deploy-with-autotests"],
                 "tekton-security": [f"{p}-security-template" for p in PROVIDERS],
                 "tekton-unprivileged": [f"{p}-run-autotests" for p in PROVIDERS] + ["image-scan-remote"]}

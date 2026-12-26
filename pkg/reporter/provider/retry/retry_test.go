@@ -3,11 +3,14 @@ package retry
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/epam/edp-tekton/pkg/redirect"
 )
 
 func TestTransient(t *testing.T) {
@@ -22,6 +25,7 @@ func TestTransient(t *testing.T) {
 		{"transport error", 0, errors.New("connection refused"), true},
 		{"context canceled", 0, context.Canceled, false},
 		{"context deadline", 0, context.DeadlineExceeded, false},
+		{"refused redirect", 0, fmt.Errorf("get: %w", redirect.ErrRefused), false},
 		{"success", http.StatusCreated, nil, false},
 		{"bad request", http.StatusBadRequest, nil, false},
 		{"unauthorized", http.StatusUnauthorized, nil, false},

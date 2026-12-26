@@ -13,6 +13,7 @@ import (
 
 	"github.com/epam/edp-tekton/pkg/event_processor"
 	"github.com/epam/edp-tekton/pkg/gitserver"
+	"github.com/epam/edp-tekton/pkg/redirect"
 )
 
 type EventProcessor struct {
@@ -35,7 +36,9 @@ func NewEventProcessor(ksClient ctrlClient.Reader, options *EventProcessorOption
 	}
 
 	if options.RestyClient == nil {
-		options.RestyClient = resty.New().SetBaseURL("https://api.bitbucket.org/2.0")
+		options.RestyClient = resty.New().
+			SetTransport(&redirect.Guard{}).
+			SetBaseURL("https://api.bitbucket.org/2.0")
 	}
 
 	return &EventProcessor{

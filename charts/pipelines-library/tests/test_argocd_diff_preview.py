@@ -1,9 +1,11 @@
+import http.server
 import json
+import shutil
 
 import pytest
 
 from .helpers import helm_template
-from .task_script import run_script, secret_mounts
+from .task_script import LocalServer, make_certificates, run_script, run_step, secret_mounts
 
 GITOPS_PIPELINE = "gitlab-helm-gitops-sys-review"
 DIFF_PREVIEW_TASK = "argocd-diff-preview"
@@ -127,8 +129,7 @@ def enabled():
     return helm_template(ENABLED)
 
 
-def _comment(enabled, tmp_path, source_url, workspace=None, fallback=None):
-    """Runs the comment step for a merge request that already has the preview note 7."""
+def _comment_script(enabled, tmp_path, source_url, workspace=None, fallback=None):
     spec = enabled["task"][DIFF_PREVIEW_TASK]["spec"]
     step = next(s for s in spec["steps"] if s["name"] == "comment-mr")
     mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
@@ -148,6 +149,12 @@ def _comment(enabled, tmp_path, source_url, workspace=None, fallback=None):
 
     env = {e["name"]: resolve(e["value"]) for e in step["env"] if "value" in e}
     script = resolve(step["script"]).replace("/etc/argocd-diff-preview", str(mounts["fallback"]))
+    return script, env
+
+
+def _comment(enabled, tmp_path, source_url, workspace=None, fallback=None):
+    """Runs the comment step for a merge request that already has the preview note 7."""
+    script, env = _comment_script(enabled, tmp_path, source_url, workspace, fallback)
     note = {"id": 7, "body": "<!-- argocd-diff-preview -->\nold"}
     return run_script(tmp_path, script, env=env, status=200, get=(200, json.dumps([note])))
 
@@ -175,7 +182,8 @@ def test_comment_goes_to_the_clone_host_with_the_token_of_its_git_server(
         ("GET", "https", host, f"{notes}?per_page=100&page=1"),
         ("PUT", "https", host, f"{notes}/7"),
     ]
-    assert {r["headers"]["Private-token"] for r in requests} == {TOKEN}
+    assert {r["headers"]["PRIVATE-TOKEN"] for r in requests} == {TOKEN}
+    assert all(r["headers"].get("User-Agent") for r in requests)
     assert TOKEN not in output
 
 
@@ -185,7 +193,7 @@ def test_comment_uses_the_named_secret_without_the_workspace(enabled, tmp_path):
     )
 
     assert code == 0, output
-    assert requests[0]["headers"]["Private-token"] == TOKEN
+    assert requests[0]["headers"]["PRIVATE-TOKEN"] == TOKEN
 
 
 def test_comment_without_a_usable_token_sends_no_request(enabled, tmp_path):
@@ -205,3 +213,108 @@ def test_pipeline_binds_the_git_secret_of_the_run(enabled):
 
     assert {"name": "git-creds", "workspace": "git-creds"} in preview["workspaces"]
     assert "ci-gitlab" not in json.dumps(enabled["task"][DIFF_PREVIEW_TASK])
+
+
+class GitLab:
+    def __init__(self, certificate, notes=(), redirected=None, location=None):
+        self.requests = []
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                outer.requests.append((self.command, self.headers.get("PRIVATE-TOKEN")))
+                body = json.dumps(notes if self.command == "GET" else {"id": 8}).encode()
+                if self.command == redirected:
+                    self.send_response(302)
+                    self.send_header("Location", location)
+                    body = b""
+                else:
+                    self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            do_POST = do_PUT = do_GET
+
+            def log_message(self, *args):
+                pass
+
+        files = (certificate / "server.crt", certificate / "server.key") if certificate else ()
+        self._server = LocalServer(Handler, *files)
+        self.host = f"localhost:{self._server.server_port}"
+        self.close = self._server.close
+
+
+@pytest.fixture(scope="module")
+def certificate(tmp_path_factory):
+    if shutil.which("openssl") is None:
+        pytest.skip("The local HTTPS server needs openssl")
+    return make_certificates(tmp_path_factory.mktemp("certificate"), "private-ca", strict=True)
+
+
+@pytest.fixture(scope="module")
+def certificate_not_strict(tmp_path_factory):
+    if shutil.which("openssl") is None:
+        pytest.skip("The local HTTPS server needs openssl")
+    return make_certificates(tmp_path_factory.mktemp("not-strict"), "private-ca")
+
+
+def _run_comment_step(enabled, tmp_path, gitlab, ca_file, **extra_env):
+    script, env = _comment_script(
+        enabled, tmp_path, f"https://{gitlab.host}/group/gitops.git", workspace={"token": TOKEN}
+    )
+    return run_step(
+        tmp_path, script.replace("/etc/custom-certs/ca.crt", str(ca_file)), {**env, **extra_env},
+        cwd=tmp_path,
+    )
+
+
+def test_a_private_ca_that_git_accepts_is_trusted(enabled, tmp_path, certificate_not_strict):
+    gitlab = GitLab(certificate_not_strict)
+    try:
+        code, log = _run_comment_step(enabled, tmp_path, gitlab, certificate_not_strict / "ca.crt")
+    finally:
+        gitlab.close()
+
+    assert code == 0, log
+    assert gitlab.requests == [("GET", TOKEN), ("POST", TOKEN)]
+
+
+def test_an_empty_ca_file_is_ignored(enabled, tmp_path, certificate):
+    empty = tmp_path / "empty.crt"
+    empty.touch()
+    gitlab = GitLab(certificate)
+    try:
+        code, log = _run_comment_step(
+            enabled, tmp_path, gitlab, empty, SSL_CERT_FILE=str(certificate / "ca.crt"))
+    finally:
+        gitlab.close()
+
+    assert code == 0, log
+    assert gitlab.requests == [("GET", TOKEN), ("POST", TOKEN)]
+
+
+@pytest.mark.parametrize("scheme", ["https", "http"])
+@pytest.mark.parametrize("notes, sent", [
+    ([{"id": 7, "body": "<!-- argocd-diff-preview -->\nold"}], ["GET", "PUT"]),
+    ([], ["GET", "POST"]),
+    ([], ["GET"]),
+], ids=["update", "create", "read"])
+def test_a_redirect_is_not_followed(enabled, tmp_path, certificate, scheme, notes, sent):
+    other = GitLab(certificate if scheme == "https" else None)
+    gitlab = GitLab(certificate, notes, redirected=sent[-1],
+                    location=f"{scheme}://{other.host}/moved?key=redirect-key")
+    try:
+        code, log = _run_comment_step(enabled, tmp_path, gitlab, certificate / "ca.crt")
+    finally:
+        gitlab.close()
+        other.close()
+
+    assert not other.requests
+    assert code == 1, log
+    assert gitlab.requests == [(method, TOKEN) for method in sent]
+    assert f"{gitlab.host} answered {sent[-1]} with HTTP 302" in log
+    assert "Traceback" not in log
+    assert TOKEN not in log
+    assert "redirect-key" not in log

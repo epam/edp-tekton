@@ -64,6 +64,7 @@ def clone_url_host(name, clone_url):
 {{/*
 Script imports: http.client, sys. Python 3.6 syntax: the GitLab tasks run platform-python.
 Needs edp-tekton.tlsContextScript.
+http.client follows no redirect: the token stays on the host.
 */}}
 {{- define "edp-tekton.apiRequestScript" -}}
 def api_request(host, method, url, headers, body=None):

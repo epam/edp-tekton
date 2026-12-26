@@ -2,8 +2,10 @@ package githubapi
 
 import (
 	"context"
+	"net/http"
 	"testing"
 
+	"github.com/google/go-github/v81/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -50,4 +52,42 @@ func TestNewClient_InvalidHost(t *testing.T) {
 
 	require.ErrorContains(t, err, `host "ghe.example.com:port"`)
 	assert.NotContains(t, err.Error(), "api-token")
+}
+
+func TestNewClient_Redirect(t *testing.T) {
+	const token = "api-token"
+
+	hosts := map[string]string{
+		"github.com":      "api.github.com",
+		"ghe.example.com": "ghe.example.com",
+	}
+
+	for host, apiHost := range hosts {
+		read := func() error {
+			client, err := NewClient(host, token)
+			require.NoError(t, err)
+
+			_, _, err = client.Repositories.Get(context.Background(), "o", "r")
+
+			return err
+		}
+		write := func() error {
+			client, err := NewClient(host, token)
+			require.NoError(t, err)
+
+			_, _, err = client.Issues.CreateComment(context.Background(), "o", "r", 1, &github.IssueComment{})
+
+			return err
+		}
+
+		t.Run(host+"/refused read", func(t *testing.T) {
+			testtransport.AssertRefusesRedirects(t, apiHost, http.StatusFound, token, read)
+		})
+		t.Run(host+"/refused write", func(t *testing.T) {
+			testtransport.AssertRefusesRedirects(t, apiHost, http.StatusTemporaryRedirect, token, write)
+		})
+		t.Run(host+"/followed on the same host", func(t *testing.T) {
+			testtransport.AssertFollowsRedirect(t, apiHost, "Bearer "+token, "{}", read)
+		})
+	}
 }

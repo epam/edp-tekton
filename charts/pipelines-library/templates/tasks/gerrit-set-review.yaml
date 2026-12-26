@@ -91,6 +91,9 @@ spec:
         {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
 
 
+        {{ include "edp-tekton.cloneUrlHostScript" . | nindent 8 | trim }}
+
+
         VOTES = {"-1": -1, "0": 0, "+1": 1}
 
 
@@ -126,7 +129,7 @@ spec:
 
         def set_review():
             source_url = os.environ["GIT_SOURCE_URL"].strip()
-            host = source_host("GIT_SOURCE_URL", source_url)
+            host = clone_url_host("GIT_SOURCE_URL", source_url)
             project = gerrit_project(source_url)
             change, patchset = number_from_env("CHANGE_NUMBER"), number_from_env("PATCHSET_NUMBER")
             target = "patch set {} of change {}~{} on {}".format(patchset, project, change, host)

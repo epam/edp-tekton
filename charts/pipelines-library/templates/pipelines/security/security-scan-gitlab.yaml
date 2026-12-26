@@ -25,7 +25,7 @@ spec:
       type: string
     - name: git-source-url
       description: 'url to checkout'
-      default: "https://gitlab.com/Rolika4/springboot.git"
+      default: {{ include "edp-tekton.gitSourceUrlExample" . | quote }}
       type: string
     - name: CODEBASE_NAME
       default: 'gradle'

@@ -18,7 +18,7 @@ spec:
     - name: git-creds
   params:
     - name: git-source-url
-      default: "https://github.com/SergK/autotests.git"
+      default: {{ include "edp-tekton.gitSourceUrlExample" . | quote }}
       description: "URL of the repository containing the autotests to run."
     - name: git-source-revision
       default: "main"

@@ -50,3 +50,34 @@ def tls_context():
         context.verify_flags &= ~ssl.VERIFY_X509_STRICT
     return context
 {{- end -}}
+
+{{/*
+Needs edp-tekton.statusApiScript.
+*/}}
+{{- define "edp-tekton.cloneUrlHostScript" -}}
+def clone_url_host(name, clone_url):
+    if "<" in clone_url:
+        sys.exit(name + " is an example, not a clone URL")
+    return source_host(name, clone_url)
+{{- end -}}
+
+{{/*
+Script imports: http.client, sys. Python 3.6 syntax: the GitLab tasks run platform-python.
+Needs edp-tekton.tlsContextScript.
+*/}}
+{{- define "edp-tekton.apiRequestScript" -}}
+def api_request(host, method, url, headers, body=None):
+    # A fake server in tests has no TLS.
+    if host.startswith("http://"):
+        conn = http.client.HTTPConnection(host[len("http://"):], timeout=60)
+    else:
+        conn = http.client.HTTPSConnection(host, timeout=60, context=tls_context())
+    try:
+        conn.request(method, url, body=body, headers=headers)
+        resp = conn.getresponse()
+        return resp.status, resp.read()
+    except (OSError, http.client.HTTPException) as error:
+        sys.exit("Request to {} failed: {}".format(host, error))
+    finally:
+        conn.close()
+{{- end -}}

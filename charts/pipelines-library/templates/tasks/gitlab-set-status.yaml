@@ -135,20 +135,26 @@ spec:
         {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
 
 
-        GITLAB_TOKEN = read_token(
-            "$(workspaces.git-creds.bound)", "$(workspaces.git-creds.path)",
-            "/etc/gitlab-set-status/$(params.GITLAB_TOKEN_SECRET_KEY)")
-        GITLAB_HOST = source_host("GITLAB_HOST_URL", "$(params.GITLAB_HOST_URL)")
-        API_PATH_PREFIX = "$(params.API_PATH_PREFIX)"
-        REPO_FULL_NAME = "$(params.REPO_FULL_NAME)"
-        SHA = "$(params.SHA)"
-        STATE = "$(params.STATE)"
-        CONTEXT = "$(params.CONTEXT)"
-        TARGET_URL = "$(params.TARGET_URL)"
-        DESCRIPTION = "$(params.DESCRIPTION)"
-        REF = "$(params.REF)"
+        {{ include "edp-tekton.cloneUrlHostScript" . | nindent 8 | trim }}
 
-        PIPELINE_STATUS = "$(params.PIPELINE_STATUS)"
+
+        {{ include "edp-tekton.apiRequestScript" . | nindent 8 | trim }}
+
+
+        GITLAB_TOKEN = read_token(
+            os.environ["GIT_CREDS_BOUND"], os.environ["GIT_CREDS_PATH"],
+            os.path.join("/etc/gitlab-set-status", os.environ["GITLAB_TOKEN_SECRET_KEY"]))
+        GITLAB_HOST = clone_url_host("GITLAB_HOST_URL", os.environ["GITLAB_HOST_URL"])
+        API_PATH_PREFIX = os.environ["API_PATH_PREFIX"]
+        REPO_FULL_NAME = os.environ["REPO_FULL_NAME"]
+        SHA = os.environ["SHA"]
+        STATE = os.environ["STATE"]
+        CONTEXT = os.environ["CONTEXT"]
+        TARGET_URL = os.environ["TARGET_URL"]
+        DESCRIPTION = os.environ["DESCRIPTION"]
+        REF = os.environ["REF"]
+
+        PIPELINE_STATUS = os.environ["PIPELINE_STATUS"]
         # The cancel-reason annotation the pipeline queue (or the interceptor) stamps
         # in the same patch that cancels the run propagates to this pod. Its absence
         # on a cancelled run means the cancellation came from elsewhere (kubectl,
@@ -207,36 +213,54 @@ spec:
 
         print(f"POST to {GITLAB_HOST}{api_url}")
 
-        conn = http.client.HTTPSConnection(GITLAB_HOST, context=tls_context())
-        try:
-            conn.request("POST", api_url, headers=headers)
-
-            resp = conn.getresponse()
-            if not str(resp.status).startswith("2"):
-                body = resp.read().decode()
-
-                # GitLab enforces a state machine on commit statuses: posting a state
-                # that is not a valid transition from an unfinished status in the same
-                # context (e.g. `running` while a stuck previous run left the check
-                # running) fails with 400 "Cannot transition status". The check already
-                # shows a live state for this SHA and the next terminal post resets it,
-                # so treat the conflict as already reported instead of failing the run.
-                if resp.status == 400 and "Cannot transition status" in body:
-                    print(f"Status of {REPO_FULL_NAME}#{SHA} already reports an active state, skipping '{STATE}'")
-                    print(body)
-                else:
-                    print(f"{resp.status} | Unable to set status")
-                    try:
-                        print(json.dumps(json.loads(body), indent=4))
-                    except ValueError:
-                        print(body)
-                    sys.exit(1)
-            else:
-                print(f"Just set status of {REPO_FULL_NAME}#{SHA} to {STATE} (ref: {REF or 'gitlab default'})")
-        finally:
-            conn.close()
+        status, response = api_request(GITLAB_HOST, "POST", api_url, headers)
+        body = response.decode()
+        if str(status).startswith("2"):
+            print(f"Just set status of {REPO_FULL_NAME}#{SHA} to {STATE} (ref: {REF or 'gitlab default'})")
+        elif status == 400 and "Cannot transition status" in body:
+            # GitLab enforces a state machine on commit statuses: posting a state
+            # that is not a valid transition from an unfinished status in the same
+            # context (e.g. `running` while a stuck previous run left the check
+            # running) fails with 400 "Cannot transition status". The check already
+            # shows a live state for this SHA and the next terminal post resets it,
+            # so treat the conflict as already reported instead of failing the run.
+            print(f"Status of {REPO_FULL_NAME}#{SHA} already reports an active state, skipping '{STATE}'")
+            print(body)
+        else:
+            print(f"{status} | Unable to set status")
+            try:
+                print(json.dumps(json.loads(body), indent=4))
+            except ValueError:
+                print(body)
+            sys.exit(1)
 
       env:
+        - name: GIT_CREDS_BOUND
+          value: $(workspaces.git-creds.bound)
+        - name: GIT_CREDS_PATH
+          value: $(workspaces.git-creds.path)
+        - name: GITLAB_HOST_URL
+          value: $(params.GITLAB_HOST_URL)
+        - name: API_PATH_PREFIX
+          value: $(params.API_PATH_PREFIX)
+        - name: REPO_FULL_NAME
+          value: $(params.REPO_FULL_NAME)
+        - name: GITLAB_TOKEN_SECRET_KEY
+          value: $(params.GITLAB_TOKEN_SECRET_KEY)
+        - name: SHA
+          value: $(params.SHA)
+        - name: TARGET_URL
+          value: $(params.TARGET_URL)
+        - name: DESCRIPTION
+          value: $(params.DESCRIPTION)
+        - name: CONTEXT
+          value: $(params.CONTEXT)
+        - name: STATE
+          value: $(params.STATE)
+        - name: PIPELINE_STATUS
+          value: $(params.PIPELINE_STATUS)
+        - name: REF
+          value: $(params.REF)
         - name: QUEUE_CANCEL_REASON
           valueFrom:
             fieldRef:

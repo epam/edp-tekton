@@ -22,7 +22,7 @@ spec:
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/KubeRocketCI/tmpl-go-go-{{ $framework }}"
+      default: {{ include "edp-tekton.gitSourceUrlExample" . | quote }}
       description: git url to clone
       type: string
     - name: git-source-revision

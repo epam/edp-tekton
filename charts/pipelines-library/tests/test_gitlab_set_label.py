@@ -1,3 +1,4 @@
+import functools
 import http.client
 import pathlib
 import tempfile
@@ -6,6 +7,7 @@ import urllib.parse
 import pytest
 
 from .helpers import helm_template
+from .task_script import step_script
 
 CONFIG = """
 global:
@@ -14,30 +16,9 @@ global:
 """
 
 
+@functools.cache
 def _task():
-    return helm_template(CONFIG)["task"]["gitlab-set-label"]
-
-
-def _step(task):
-    for step in task["spec"]["steps"]:
-        if step["name"] == "set-label":
-            return step
-    raise AssertionError("set-label step not found")
-
-
-def _script(secret_dir, **overrides):
-    task = _task()
-    values = {p["name"]: p.get("default", "") for p in task["spec"]["params"]}
-    values.update(overrides)
-
-    script = _step(task)["script"]
-    script = script.replace("$(workspaces.git-creds.bound)", "true")
-    script = script.replace("$(workspaces.git-creds.path)", str(secret_dir))
-    for name, value in values.items():
-        script = script.replace(f"$(params.{name})", str(value))
-
-    assert "$(params." not in script, "unresolved param left in script"
-    return script
+    return helm_template(CONFIG, show_only=["templates/tasks/gitlab-set-label.yaml"])["task"]["gitlab-set-label"]
 
 
 class _Response:
@@ -55,10 +36,10 @@ def _run(monkeypatch, capsys, status=200, body="{}", **overrides):
     requests = []
 
     class _Connection:
-        def __init__(self, host, context=None):
+        def __init__(self, host, timeout=None, context=None):
             self.host = host
 
-        def request(self, method, url, headers=None):
+        def request(self, method, url, body=None, headers=None):
             requests.append({"host": self.host, "method": method, "url": url, "headers": headers})
 
         def getresponse(self):
@@ -73,7 +54,9 @@ def _run(monkeypatch, capsys, status=200, body="{}", **overrides):
     with tempfile.TemporaryDirectory() as secret_dir:
         (pathlib.Path(secret_dir) / "token").write_text("test-token")
         try:
-            script = _script(secret_dir, **overrides)
+            script, env = step_script(_task(), overrides, secret_dir)
+            for name, value in env.items():
+                monkeypatch.setenv(name, value)
             exec(compile(script, "gitlab-set-label", "exec"), {"__name__": "__main__"})
         except SystemExit as exc:
             code = exc.code or 0

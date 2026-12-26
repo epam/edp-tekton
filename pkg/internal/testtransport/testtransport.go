@@ -16,7 +16,7 @@ type Request struct {
 }
 
 type Recorder struct {
-	respond func(path string) string
+	respond func(req *http.Request) (status int, location, body string)
 
 	mu       sync.Mutex
 	requests []Request
@@ -25,6 +25,14 @@ type Recorder struct {
 // Install replaces http.DefaultTransport until the end of the test. Each response has status 200 and the
 // JSON body that respond returns for the URL path. The test must not call t.Parallel.
 func Install(t *testing.T, respond func(path string) string) *Recorder {
+	t.Helper()
+
+	return install(t, func(req *http.Request) (int, string, string) {
+		return http.StatusOK, "", respond(req.URL.Path)
+	})
+}
+
+func install(t *testing.T, respond func(req *http.Request) (status int, location, body string)) *Recorder {
 	t.Helper()
 
 	// Fails the test when it is parallel.
@@ -56,10 +64,17 @@ func (r *Recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		Authorization: req.Header.Get("Authorization"),
 	})
 
+	status, location, body := r.respond(req)
+
+	header := http.Header{"Content-Type": {"application/json"}}
+	if location != "" {
+		header.Set("Location", location)
+	}
+
 	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{"Content-Type": {"application/json"}},
-		Body:       io.NopCloser(strings.NewReader(r.respond(req.URL.Path))),
+		StatusCode: status,
+		Header:     header,
+		Body:       io.NopCloser(strings.NewReader(body)),
 		Request:    req,
 	}, nil
 }

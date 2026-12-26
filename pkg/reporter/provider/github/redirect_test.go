@@ -1,0 +1,26 @@
+package github
+
+import (
+	"context"
+	"net/http"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/epam/edp-tekton/pkg/internal/testtransport"
+	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
+)
+
+func TestSetCommitStatus_RefusedRedirectIsNotRetried(t *testing.T) {
+	p, err := New("git.example.com", "api-token")
+	require.NoError(t, err)
+
+	testtransport.AssertRefusesRedirects(t, "git.example.com", http.StatusTemporaryRedirect, "api-token",
+		func() error {
+			return p.SetCommitStatus(
+				context.Background(),
+				types.CommitRef{RepoFullName: "o/r", Sha: "abc123"},
+				types.CommitStatus{State: types.CommitStatePending, Context: "Review Pipeline"},
+			)
+		})
+}

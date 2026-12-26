@@ -211,9 +211,15 @@ spec:
           readOnly: true
       script: |
         #!/usr/bin/env python3
-        import json, os, ssl, sys, urllib.parse, urllib.request
+        import http.client, json, os, ssl, sys, urllib.parse
 
         {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
+
+
+        {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
+
+
+        {{ include "edp-tekton.apiRequestScript" . | nindent 8 | trim }}
 
 
         if not os.path.exists("output/diff.md"):
@@ -230,20 +236,17 @@ spec:
         token = read_token(
             "$(workspaces.git-creds.bound)", "$(workspaces.git-creds.path)",
             "/etc/argocd-diff-preview/$(params.GITLAB_TOKEN_SECRET_KEY)")
-        base = f"https://{git_host}/api/v4/projects/{project}/merge_requests/{mr}/notes"
-        # Verify TLS against the default trust store plus, when mounted, the
-        # platform custom CA (adds internal/self-signed GitLab certs on top).
-        ctx = ssl.create_default_context()
-        ca_file = "/etc/custom-certs/ca.crt"
-        if os.path.exists(ca_file):
-            ctx.load_verify_locations(ca_file)
+        base = f"/api/v4/projects/{project}/merge_requests/{mr}/notes"
 
         def req(url, method="GET", payload=None):
             data = json.dumps(payload).encode() if payload is not None else None
-            r = urllib.request.Request(url, data=data, method=method, headers={
-                "PRIVATE-TOKEN": token, "Content-Type": "application/json"})
-            with urllib.request.urlopen(r, context=ctx) as resp:
-                return json.load(resp)
+            status, answer = api_request(git_host, method, url, {
+                "User-Agent": "TektonCD, the peaceful cat",
+                "PRIVATE-TOKEN": token, "Content-Type": "application/json"}, data)
+            if not 200 <= status < 300:
+                reason = ", a redirect is not followed" if 300 <= status < 400 else ""
+                sys.exit(f"{git_host} answered {method} with HTTP {status}{reason}")
+            return json.loads(answer)
 
         def find_existing():
             # Page through the MR notes: an active MR can exceed a single page,

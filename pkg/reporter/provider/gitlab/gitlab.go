@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-resty/resty/v2"
 
+	"github.com/epam/edp-tekton/pkg/redirect"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/retry"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
@@ -32,6 +33,7 @@ type Provider struct {
 // Transient API failures are retried per the shared retry policy.
 func New(host, token string) *Provider {
 	client := retry.ConfigureResty(resty.New().
+		SetTransport(&redirect.Guard{}).
 		SetBaseURL(fmt.Sprintf("https://%s/api/v4", host)).
 		SetAuthToken(token))
 

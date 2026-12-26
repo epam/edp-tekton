@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/go-resty/resty/v2"
+
+	"github.com/epam/edp-tekton/pkg/redirect"
 )
 
 const (
@@ -26,7 +28,8 @@ const (
 // Transient reports whether an API call failure is worth retrying.
 // statusCode must be 0 when no HTTP response was received (transport error).
 func Transient(statusCode int, err error) bool {
-	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, redirect.ErrRefused) {
 		return false
 	}
 

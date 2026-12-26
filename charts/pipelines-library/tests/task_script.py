@@ -9,7 +9,7 @@ import threading
 import urllib.parse
 
 RUNNER = """
-import http.client, io, json, os, runpy, sys, urllib.parse, urllib.request
+import http.client, json, os, runpy, sys
 
 responses = json.loads(os.environ["FAKE_RESPONSES"])
 
@@ -41,15 +41,8 @@ def connection(scheme):
 
     return Connection
 
-def urlopen(request, context=None):
-    url = urllib.parse.urlsplit(request.full_url)
-    conn = connection(url.scheme)(url.netloc)
-    conn.request(request.get_method(), request.selector, request.data, dict(request.header_items()))
-    return io.BytesIO(conn.getresponse().read())
-
 http.client.HTTPSConnection = connection("https")
 http.client.HTTPConnection = connection("http")
-urllib.request.urlopen = urlopen
 runpy.run_path(sys.argv[1], run_name="__main__")
 """
 
@@ -125,10 +118,10 @@ def run_script(tmp_path, script, env=None, status=201, get=None):
     return result.returncode, result.stdout, requests
 
 
-def run_step(tmp_path, script, env):
+def run_step(tmp_path, script, env, cwd=None):
     (tmp_path / "script.py").write_text(script)
     result = subprocess.run(
-        [sys.executable, str(tmp_path / "script.py")],
+        [sys.executable, str(tmp_path / "script.py")], cwd=cwd,
         env={"PATH": os.environ["PATH"], **env},
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30,
     )

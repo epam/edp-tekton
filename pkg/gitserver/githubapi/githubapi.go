@@ -3,9 +3,12 @@ package githubapi
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/google/go-github/v81/github"
+
+	"github.com/epam/edp-tekton/pkg/redirect"
 )
 
 // NewClient returns a GitHub API client for host, authenticated with token.
@@ -15,7 +18,7 @@ import (
 //
 // The task github-set-status has the same host and path prefix rule.
 func NewClient(host, token string) (*github.Client, error) {
-	client := github.NewClient(nil).WithAuthToken(token)
+	client := github.NewClient(&http.Client{Transport: &redirect.Guard{}}).WithAuthToken(token)
 
 	if isPublic(host) {
 		return client, nil

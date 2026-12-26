@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-resty/resty/v2"
 
+	"github.com/epam/edp-tekton/pkg/redirect"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/retry"
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
@@ -27,7 +28,7 @@ type Provider struct {
 // statuses are keyed upserts, so retrying is always safe.
 func New(token string) *Provider {
 	return &Provider{
-		client: retry.ConfigureResty(resty.New().SetBaseURL(cloudAPIBaseURL)),
+		client: retry.ConfigureResty(resty.New().SetTransport(&redirect.Guard{}).SetBaseURL(cloudAPIBaseURL)),
 		token:  token,
 	}
 }

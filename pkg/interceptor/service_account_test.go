@@ -2,7 +2,6 @@ package interceptor
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -13,7 +12,6 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
-	clientinterceptor "sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
 )
@@ -64,7 +62,6 @@ func TestEDPInterceptor_ResolveServiceAccounts(t *testing.T) {
 	tests := []struct {
 		name           string
 		kubeObjects    []ctrlClient.Object
-		interceptFuncs *clientinterceptor.Funcs
 		codebaseBranch *codebaseApi.CodebaseBranch
 		want           map[string]string
 	}{
@@ -199,30 +196,6 @@ func TestEDPInterceptor_ResolveServiceAccounts(t *testing.T) {
 			},
 		},
 		{
-			name: "get error falls back to default without failing",
-			kubeObjects: []ctrlClient.Object{
-				newPipeline("build-pipeline", map[string]string{serviceAccountAnnotation: "build-sa"}),
-			},
-			interceptFuncs: &clientinterceptor.Funcs{
-				Get: func(
-					context.Context, ctrlClient.WithWatch, ctrlClient.ObjectKey, ctrlClient.Object, ...ctrlClient.GetOption,
-				) error {
-					return errors.New("api server unavailable")
-				},
-			},
-			codebaseBranch: &codebaseApi.CodebaseBranch{
-				Spec: codebaseApi.CodebaseBranchSpec{
-					Pipelines: map[string]string{
-						pipelineTypeBuild: "build-pipeline",
-					},
-				},
-			},
-			want: map[string]string{
-				pipelineTypeBuild:  defaultSA,
-				pipelineTypeReview: defaultSA,
-			},
-		},
-		{
 			name: "empty pipeline name uses default",
 			codebaseBranch: &codebaseApi.CodebaseBranch{
 				Spec: codebaseApi.CodebaseBranchSpec{
@@ -253,17 +226,13 @@ func TestEDPInterceptor_ResolveServiceAccounts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			builder := fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...)
-			if tt.interceptFuncs != nil {
-				builder = builder.WithInterceptorFuncs(*tt.interceptFuncs)
-			}
-
 			i := &EDPInterceptor{
-				client:    builder.Build(),
+				client:    fake.NewClientBuilder().WithScheme(scheme).WithObjects(tt.kubeObjects...).Build(),
 				defaultSA: newDefaultServiceAccount(),
 			}
 
-			got := i.resolveServiceAccounts(context.Background(), zap.NewNop().Sugar(), "default", tt.codebaseBranch)
+			got, err := i.resolveServiceAccounts(context.Background(), zap.NewNop().Sugar(), "default", tt.codebaseBranch)
+			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 			assert.Contains(t, got, pipelineTypeBuild, "serviceAccounts must always carry a build key")
 			assert.Contains(t, got, pipelineTypeReview, "serviceAccounts must always carry a review key")

@@ -211,6 +211,14 @@ func (i *EDPInterceptor) Process(
 		)
 	}
 
+	// A read that can refuse the event must precede the deduper record, which skips a later
+	// Bitbucket update with the same head, and the best-effort steps, which cancel older runs
+	// and can use up the time of the request.
+	serviceAccounts, err := i.resolveServiceAccounts(ctx, log, ns, codebaseBranch)
+	if err != nil {
+		return fail(log, codes.Internal, err)
+	}
+
 	if trigger {
 		i.deduper.record(ns, event)
 	}
@@ -246,7 +254,7 @@ func (i *EDPInterceptor) Process(
 			"pullRequest":     event.PullRequest,
 			"codebasebranch":  getCodebaseBranchNameOrEmpty(codebaseBranch),
 			"pipelines":       getCodeBaseBranchPipelinesOrEmpty(codebaseBranch),
-			"serviceAccounts": i.resolveServiceAccounts(ctx, log, ns, codebaseBranch),
+			"serviceAccounts": serviceAccounts,
 			"gitServer":       gitServerExtension(event.GitServer),
 		},
 	}

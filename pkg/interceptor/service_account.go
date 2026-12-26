@@ -2,11 +2,14 @@ package interceptor
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	tektonpipelineApi "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	"go.uber.org/zap"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -23,6 +26,11 @@ const (
 	defaultSAEnv = "TEKTON_SA_DEFAULT"
 
 	defaultSA = "tekton-unprivileged"
+
+	pipelineReadTimeout    = time.Second
+	pipelineReadRetryDelay = 200 * time.Millisecond
+	// serviceAccountsTimeout limits the reads of both Pipelines. Must be less than executeTimeOut.
+	serviceAccountsTimeout = 2*pipelineReadTimeout + pipelineReadRetryDelay
 )
 
 func newDefaultServiceAccount() string {
@@ -33,57 +41,85 @@ func newDefaultServiceAccount() string {
 	return defaultSA
 }
 
-// resolveServiceAccounts always returns both "build" and "review" keys: TriggerBindings
-// dereference this extension unconditionally, so a missing key or empty value hard-fails
-// the webhook event. Resolution is strictly best-effort — any lookup failure silently
-// falls back to the default rather than blocking the response.
+// resolveServiceAccounts returns both "build" and "review" keys: TriggerBindings dereference
+// them unconditionally, so a missing key or empty value hard-fails the webhook event.
+// Both Pipelines are read because the event type does not tell a build from a review.
 func (i *EDPInterceptor) resolveServiceAccounts(
 	ctx context.Context,
 	log *zap.SugaredLogger,
 	ns string,
 	codebaseBranch *codebaseApi.CodebaseBranch,
-) map[string]string {
-	result := map[string]string{
-		pipelineTypeBuild:  i.defaultSA,
-		pipelineTypeReview: i.defaultSA,
-	}
+) (map[string]string, error) {
+	ctx, cancel := context.WithTimeout(ctx, serviceAccountsTimeout)
+	defer cancel()
 
-	if codebaseBranch == nil {
-		return result
-	}
+	pipelines := getCodeBaseBranchPipelinesOrEmpty(codebaseBranch)
+	serviceAccounts := make(map[string]string, 2)
 
 	for _, pipelineType := range []string{pipelineTypeBuild, pipelineTypeReview} {
-		pipelineName := codebaseBranch.Spec.Pipelines[pipelineType]
-		if pipelineName == "" {
-			continue
+		serviceAccount, err := i.serviceAccountForPipeline(ctx, log, ns, pipelines[pipelineType])
+		if err != nil {
+			return nil, err
 		}
 
-		result[pipelineType] = i.serviceAccountForPipeline(ctx, log, ns, pipelineName)
+		serviceAccounts[pipelineType] = serviceAccount
 	}
 
-	return result
+	return serviceAccounts, nil
 }
 
 func (i *EDPInterceptor) serviceAccountForPipeline(
 	ctx context.Context,
 	log *zap.SugaredLogger,
 	ns, pipelineName string,
-) string {
+) (string, error) {
+	if pipelineName == "" {
+		return i.defaultSA, nil
+	}
+
+	pipeline, err := i.getPipelineMetadata(ctx, ns, pipelineName)
+	if err != nil && !apierrors.IsNotFound(err) {
+		select {
+		case <-ctx.Done():
+		case <-time.After(pipelineReadRetryDelay):
+			log.Warnf("Failed to read Pipeline %s, reading it again: %s", pipelineName, err)
+
+			pipeline, err = i.getPipelineMetadata(ctx, ns, pipelineName)
+		}
+	}
+
+	if apierrors.IsNotFound(err) {
+		log.Debugf("Pipeline %s not found, using default ServiceAccount %q", pipelineName, i.defaultSA)
+
+		return i.defaultSA, nil
+	}
+
+	if err != nil {
+		return "", fmt.Errorf("failed to read the ServiceAccount of Pipeline %s: %w", pipelineName, err)
+	}
+
+	if sa := strings.TrimSpace(pipeline.Annotations[serviceAccountAnnotation]); sa != "" {
+		return sa, nil
+	}
+
+	return i.defaultSA, nil
+}
+
+func (i *EDPInterceptor) getPipelineMetadata(
+	ctx context.Context,
+	ns, name string,
+) (*metav1.PartialObjectMetadata, error) {
+	ctx, cancel := context.WithTimeout(ctx, pipelineReadTimeout)
+	defer cancel()
+
 	// The annotation lives in metadata, so a metadata-only read avoids pulling
 	// the full Pipeline spec on every webhook.
 	pipeline := &metav1.PartialObjectMetadata{}
 	pipeline.SetGroupVersionKind(tektonpipelineApi.SchemeGroupVersion.WithKind("Pipeline"))
 
-	if err := i.client.Get(ctx, ctrlClient.ObjectKey{Namespace: ns, Name: pipelineName}, pipeline); err != nil {
-		log.Debugf("Failed to get Pipeline %s to resolve ServiceAccount, using default %q: %s",
-			pipelineName, i.defaultSA, err)
-
-		return i.defaultSA
+	if err := i.client.Get(ctx, ctrlClient.ObjectKey{Namespace: ns, Name: name}, pipeline); err != nil {
+		return nil, err
 	}
 
-	if sa := strings.TrimSpace(pipeline.Annotations[serviceAccountAnnotation]); sa != "" {
-		return sa
-	}
-
-	return i.defaultSA
+	return pipeline, nil
 }

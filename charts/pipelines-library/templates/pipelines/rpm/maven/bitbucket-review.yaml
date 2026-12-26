@@ -25,7 +25,7 @@ spec:
       description: "repository full name"
       type: string
     - name: git-source-url
-      default: "https://bitbucket.com/sergk/spring-petclinic"
+      default: {{ include "edp-tekton.gitSourceUrlExample" . | quote }}
       description: git url to clone
       type: string
     - name: git-source-revision

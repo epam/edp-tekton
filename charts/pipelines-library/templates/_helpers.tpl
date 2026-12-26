@@ -240,6 +240,13 @@ Node.js image (registry + tag) for all npm/pnpm pipelines and tasks
 https://{{ include "edp-tekton.portalHost" . }}/c/{{ $.Values.clusterName | default ($.Values.global.dnsWildCard | splitList "." | first) }}/cicd/pipelineruns
 {{- end -}}
 
+{{/*
+The value must contain "<": the portal and the status Tasks recognize an example by it.
+*/}}
+{{- define "edp-tekton.gitSourceUrlExample" -}}
+https://<git-host>/<repository>.git
+{{- end -}}
+
 # Define pipelineUrl parameter for Tekton Pipelines
 {{- define "edp-tekton.pipelineUrlParam" -}}
 - name: pipelineUrl

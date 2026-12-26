@@ -3,7 +3,7 @@ import json
 import pytest
 
 from .helpers import helm_template
-from .task_script import run_script, secret_mounts
+from .task_script import run_script, secret_mounts, step_script
 
 CONFIG = """
 global:
@@ -27,19 +27,12 @@ def rendered():
 
 def _run(rendered, tmp_path, task, workspace=None, fallback=None, status=201, **params):
     """workspace and fallback: the files of the two secret mounts."""
-    spec = rendered["task"][task]["spec"]
     mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
-
-    values = {f"params.{p['name']}": p.get("default", "") for p in spec["params"]}
-    values["params.REPO_FULL_NAME"] = "group/app"
-    values.update({f"params.{name}": value for name, value in {**TASKS[task], **params}.items()})
-    values["workspaces.git-creds.bound"] = str(workspace is not None).lower()
-    values["workspaces.git-creds.path"] = str(mounts["workspace"]) if workspace is not None else ""
-
-    script = spec["steps"][0]["script"].replace(f"/etc/{task}", str(mounts["fallback"]))
-    for name, value in values.items():
-        script = script.replace(f"$({name})", value)
-    return run_script(tmp_path, script, status=status)
+    script, env = step_script(
+        rendered["task"][task], {"REPO_FULL_NAME": "group/app", **TASKS[task], **params},
+        mounts["workspace"] if workspace is not None else None,
+    )
+    return run_script(tmp_path, script.replace(f"/etc/{task}", str(mounts["fallback"])), env, status)
 
 
 @pytest.mark.parametrize("task", TASKS)

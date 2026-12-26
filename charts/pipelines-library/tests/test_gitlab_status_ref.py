@@ -1,9 +1,11 @@
+import functools
 import http.client
 import pathlib
 import tempfile
 import urllib.parse
 
 from .helpers import helm_template
+from .task_script import step_script
 
 CONFIG = """
 global:
@@ -20,31 +22,9 @@ REQUIRED = {
 }
 
 
+@functools.cache
 def _task():
-    return helm_template(CONFIG)["task"]["gitlab-set-status"]
-
-
-def _step(task):
-    for step in task["spec"]["steps"]:
-        if step["name"] == "set-status":
-            return step
-    raise AssertionError("set-status step not found")
-
-
-def _script(secret_dir, **overrides):
-    task = _task()
-    values = {p["name"]: p.get("default", "") for p in task["spec"]["params"]}
-    values.update(REQUIRED)
-    values.update(overrides)
-
-    script = _step(task)["script"]
-    script = script.replace("$(workspaces.git-creds.bound)", "true")
-    script = script.replace("$(workspaces.git-creds.path)", str(secret_dir))
-    for name, value in values.items():
-        script = script.replace(f"$(params.{name})", str(value))
-
-    assert "$(params." not in script, "unresolved param left in script"
-    return script
+    return helm_template(CONFIG, show_only=["templates/tasks/gitlab-set-status.yaml"])["task"]["gitlab-set-status"]
 
 
 class _Response:
@@ -60,10 +40,10 @@ def _run(monkeypatch, **overrides):
     requests = []
 
     class _Connection:
-        def __init__(self, host, context=None):
+        def __init__(self, host, timeout=None, context=None):
             self.host = host
 
-        def request(self, method, url, headers=None):
+        def request(self, method, url, body=None, headers=None):
             requests.append({"host": self.host, "method": method, "url": url})
 
         def getresponse(self):
@@ -77,10 +57,10 @@ def _run(monkeypatch, **overrides):
 
     with tempfile.TemporaryDirectory() as secret_dir:
         (pathlib.Path(secret_dir) / "token").write_text("test-token")
-        exec(
-            compile(_script(secret_dir, **overrides), "gitlab-set-status", "exec"),
-            {"__name__": "__main__"},
-        )
+        script, env = step_script(_task(), {**REQUIRED, **overrides}, secret_dir)
+        for name, value in env.items():
+            monkeypatch.setenv(name, value)
+        exec(compile(script, "gitlab-set-status", "exec"), {"__name__": "__main__"})
 
     assert len(requests) == 1, "task must issue exactly one request"
     return requests[0]

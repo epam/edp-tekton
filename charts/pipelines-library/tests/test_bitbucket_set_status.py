@@ -3,7 +3,7 @@ import json
 import pytest
 
 from .helpers import helm_template
-from .task_script import run_script, secret_mounts
+from .task_script import run_script, secret_mounts, step_script
 
 CONFIG = """
 global:
@@ -22,25 +22,13 @@ def rendered():
 
 def _run(rendered, tmp_path, workspace=None, fallback=None, status=201, **params):
     """workspace and fallback: the files of the two secret mounts."""
-    spec = rendered["task"]["bitbucket-set-status"]["spec"]
-    step = spec["steps"][0]
-
     mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
-
-    values = {f"params.{p['name']}": p.get("default", "") for p in spec["params"]}
-    values.update({"params.REPO_FULL_NAME": "org/app", "params.SHA": "aa922fe4",
-                   "params.STATE": "INPROGRESS", "params.KEY": "review"})
-    values.update({f"params.{name}": value for name, value in params.items()})
-    values["workspaces.git-creds.bound"] = str(workspace is not None).lower()
-    values["workspaces.git-creds.path"] = str(mounts["workspace"]) if workspace is not None else ""
-
-    def resolve(text):
-        for name, value in values.items():
-            text = text.replace(f"$({name})", value)
-        return text.replace(FALLBACK_MOUNT, str(mounts["fallback"]))
-
-    env = {e["name"]: resolve(e["value"]) for e in step["env"] if "value" in e}
-    return run_script(tmp_path, resolve(step["script"]), env, status)
+    script, env = step_script(
+        rendered["task"]["bitbucket-set-status"],
+        {"REPO_FULL_NAME": "org/app", "SHA": "aa922fe4", "STATE": "INPROGRESS", "KEY": "review", **params},
+        mounts["workspace"] if workspace is not None else None,
+    )
+    return run_script(tmp_path, script.replace(FALLBACK_MOUNT, str(mounts["fallback"])), env, status)
 
 
 def test_token_is_read_from_the_workspace_file(rendered, tmp_path):

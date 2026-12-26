@@ -15,7 +15,7 @@ spec:
   params:
     {{- include "edp-tekton.pipelineUrlParam" $ | nindent 4 }}
     - name: git-source-url
-      default: "https://github.com/SergK/autotests.git"
+      default: {{ include "edp-tekton.gitSourceUrlExample" . | quote }}
     - name: git-source-revision
       default: "master"
     - name: stage-name

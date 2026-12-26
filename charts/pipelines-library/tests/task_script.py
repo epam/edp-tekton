@@ -6,6 +6,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import urllib.parse
 
 RUNNER = """
 import http.client, io, json, os, runpy, sys, urllib.parse, urllib.request
@@ -21,7 +22,7 @@ class Response:
 
 def connection(scheme):
     class Connection:
-        def __init__(self, host, context=None):
+        def __init__(self, host, timeout=None, context=None):
             self.host = host
 
         def request(self, method, url, body=None, headers=None):
@@ -53,6 +54,26 @@ runpy.run_path(sys.argv[1], run_name="__main__")
 """
 
 
+SHA = "a" * 40
+
+# Task name: the param with the host, its value for a host, and the other params.
+STATUS_TASKS = {
+    "github-set-status": ("GIT_SOURCE_URL", "https://{}/org/repo.git", {
+        "REPO_FULL_NAME": "org/repo", "SHA": SHA, "STATE": "success",
+    }),
+    "gitlab-set-status": ("GITLAB_HOST_URL", "https://{}/org/repo.git", {
+        "REPO_FULL_NAME": "org/repo", "SHA": SHA, "STATE": "success",
+    }),
+    "gitlab-set-label": ("GITLAB_HOST_URL", "https://{}/org/repo.git", {
+        "REPO_FULL_NAME": "org/repo", "MR_IID": "7", "ADD_LABELS": "passed",
+    }),
+    "bitbucket-set-status": ("BITBUCKET_HOST_URL", "{}", {
+        "API_PATH_PREFIX": "/2.0/repositories/", "REPO_FULL_NAME": "org/repo", "SHA": SHA,
+        "STATE": "SUCCESSFUL", "KEY": "build",
+    }),
+}
+
+
 def secret_mounts(tmp_path, **secrets):
     """None: the directory is absent."""
     mounts = {}
@@ -63,6 +84,25 @@ def secret_mounts(tmp_path, **secrets):
             for key, value in files.items():
                 (mounts[name] / key).write_bytes(value if isinstance(value, bytes) else value.encode())
     return mounts
+
+
+def step_script(task, params, workspace):
+    spec = task["spec"]
+    values = {f"params.{p['name']}": p.get("default", "") for p in spec["params"]}
+    values.update({f"params.{key}": value for key, value in params.items()})
+    values.update({"workspaces.git-creds.bound": str(workspace is not None).lower(),
+                   "workspaces.git-creds.path": str(workspace or "")})
+
+    def resolve(text):
+        for key, value in values.items():
+            text = text.replace(f"$({key})", value)
+        return text
+
+    step = spec["steps"][0]
+    env = {e["name"]: resolve(e["value"]) for e in step.get("env", []) if "value" in e}
+    script = resolve(step["script"])
+    assert "$(params." not in script and "$(workspaces." not in script
+    return script, env
 
 
 def run_script(tmp_path, script, env=None, status=201, get=None):
@@ -83,6 +123,16 @@ def run_script(tmp_path, script, env=None, status=201, get=None):
     )
     requests = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
     return result.returncode, result.stdout, requests
+
+
+def run_step(tmp_path, script, env):
+    (tmp_path / "script.py").write_text(script)
+    result = subprocess.run(
+        [sys.executable, str(tmp_path / "script.py")],
+        env={"PATH": os.environ["PATH"], **env},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=30,
+    )
+    return result.returncode, result.stdout
 
 
 def make_certificates(directory, ca_name, strict=False):
@@ -127,6 +177,42 @@ class LocalServer(http.server.ThreadingHTTPServer):
     def close(self):
         self.shutdown()
         self.server_close()
+
+
+class GitProvider:
+    def __init__(self, certificate, answer=True):
+        self.requests = []
+        self._closed = threading.Event()
+        outer = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                path, _, query = self.path.partition("?")
+                outer.requests.append({
+                    "method": self.command,
+                    "path": path,
+                    "query": dict(urllib.parse.parse_qsl(query, keep_blank_values=True)),
+                    "body": json.loads(body or "{}"),
+                })
+                if not answer:
+                    outer._closed.wait(30)
+                    return
+                self.send_response(201)
+                self.end_headers()
+                self.wfile.write(b")]}'\n{}")
+
+            do_PUT = do_POST
+
+            def log_message(self, *args):
+                pass
+
+        self._server = LocalServer(Handler, certificate / "server.crt", certificate / "server.key")
+        self.host = f"localhost:{self._server.server_port}"
+
+    def close(self):
+        self._closed.set()
+        self._server.close()
 
 
 def process_table():

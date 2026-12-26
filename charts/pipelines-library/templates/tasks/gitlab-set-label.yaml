@@ -118,6 +118,27 @@ spec:
         - name: gitlabtoken
           mountPath: /etc/gitlab-set-label
         {{- include "edp-tekton.gitCustomCAVolumeMount" . | nindent 8 }}
+      env:
+        - name: GIT_CREDS_BOUND
+          value: $(workspaces.git-creds.bound)
+        - name: GIT_CREDS_PATH
+          value: $(workspaces.git-creds.path)
+        - name: GITLAB_HOST_URL
+          value: $(params.GITLAB_HOST_URL)
+        - name: API_PATH_PREFIX
+          value: $(params.API_PATH_PREFIX)
+        - name: REPO_FULL_NAME
+          value: $(params.REPO_FULL_NAME)
+        - name: GITLAB_TOKEN_SECRET_KEY
+          value: $(params.GITLAB_TOKEN_SECRET_KEY)
+        - name: MR_IID
+          value: $(params.MR_IID)
+        - name: LABEL_PREFIX
+          value: $(params.LABEL_PREFIX)
+        - name: ADD_LABELS
+          value: $(params.ADD_LABELS)
+        - name: REMOVE_LABELS
+          value: $(params.REMOVE_LABELS)
       script: |
         #!/usr/libexec/platform-python
 
@@ -134,12 +155,18 @@ spec:
         {{ include "edp-tekton.tlsContextScript" . | nindent 8 | trim }}
 
 
-        API_PATH_PREFIX = "$(params.API_PATH_PREFIX)"
-        REPO_FULL_NAME = "$(params.REPO_FULL_NAME)"
-        MR_IID = "$(params.MR_IID)"
-        LABEL_PREFIX = "$(params.LABEL_PREFIX)"
-        ADD_LABELS = "$(params.ADD_LABELS)"
-        REMOVE_LABELS = "$(params.REMOVE_LABELS)"
+        {{ include "edp-tekton.cloneUrlHostScript" . | nindent 8 | trim }}
+
+
+        {{ include "edp-tekton.apiRequestScript" . | nindent 8 | trim }}
+
+
+        API_PATH_PREFIX = os.environ["API_PATH_PREFIX"]
+        REPO_FULL_NAME = os.environ["REPO_FULL_NAME"]
+        MR_IID = os.environ["MR_IID"]
+        LABEL_PREFIX = os.environ["LABEL_PREFIX"]
+        ADD_LABELS = os.environ["ADD_LABELS"]
+        REMOVE_LABELS = os.environ["REMOVE_LABELS"]
 
         if not REPO_FULL_NAME or not MR_IID:
             print("REPO_FULL_NAME and MR_IID are required")
@@ -158,9 +185,9 @@ spec:
             sys.exit(0)
 
         GITLAB_TOKEN = read_token(
-            "$(workspaces.git-creds.bound)", "$(workspaces.git-creds.path)",
-            "/etc/gitlab-set-label/$(params.GITLAB_TOKEN_SECRET_KEY)")
-        GITLAB_HOST = source_host("GITLAB_HOST_URL", "$(params.GITLAB_HOST_URL)")
+            os.environ["GIT_CREDS_BOUND"], os.environ["GIT_CREDS_PATH"],
+            os.path.join("/etc/gitlab-set-label", os.environ["GITLAB_TOKEN_SECRET_KEY"]))
+        GITLAB_HOST = clone_url_host("GITLAB_HOST_URL", os.environ["GITLAB_HOST_URL"])
 
         headers = {
             "User-Agent": "TektonCD, the peaceful cat",
@@ -183,25 +210,18 @@ spec:
 
         print(f"PUT to {GITLAB_HOST}{api_url}")
 
-        conn = http.client.HTTPSConnection(GITLAB_HOST, context=tls_context())
-        try:
-            conn.request("PUT", api_url, headers=headers)
+        status, response = api_request(GITLAB_HOST, "PUT", api_url, headers)
+        if not str(status).startswith("2"):
+            body = response.decode()
+            print(f"{status} | Unable to set labels")
+            try:
+                print(json.dumps(json.loads(body), indent=4))
+            except ValueError:
+                print(body)
+            sys.exit(1)
 
-            resp = conn.getresponse()
-            body = resp.read().decode()
-
-            if not str(resp.status).startswith("2"):
-                print(f"{resp.status} | Unable to set labels")
-                try:
-                    print(json.dumps(json.loads(body), indent=4))
-                except ValueError:
-                    print(body)
-                sys.exit(1)
-
-            print(
-                f"Just updated labels of {REPO_FULL_NAME}!{MR_IID}: "
-                f"added [{','.join(add_labels)}], removed [{','.join(remove_labels)}]"
-            )
-        finally:
-            conn.close()
+        print(
+            f"Just updated labels of {REPO_FULL_NAME}!{MR_IID}: "
+            f"added [{','.join(add_labels)}], removed [{','.join(remove_labels)}]"
+        )
 {{ end }}

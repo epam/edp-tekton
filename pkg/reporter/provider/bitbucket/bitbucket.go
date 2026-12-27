@@ -3,6 +3,7 @@ package bitbucket
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -220,13 +221,41 @@ func (p *Provider) findComments(ctx context.Context, ref types.PullRequestRef, m
 			}
 		}
 
-		// The API returns an absolute URL for the next page; strip the base so
-		// the shared client (with its test-overridable base URL) can follow it.
-		// resty also accepts absolute URLs, so a non-matching prefix still works.
-		path = strings.TrimPrefix(page.Next, p.client.BaseURL)
+		if err := p.checkNextPage(page.Next); err != nil {
+			return nil, err
+		}
+
+		path = page.Next
 	}
 
 	return ids, nil
+}
+
+// checkNextPage leaves the user-info, the path and the query of the address out of the error: they can
+// hold a secret.
+func (p *Provider) checkNextPage(address string) error {
+	if address == "" {
+		return nil
+	}
+
+	api, err := url.Parse(p.client.BaseURL)
+	if err != nil {
+		return fmt.Errorf("failed to parse the Bitbucket API address: %w", err)
+	}
+
+	const refused = "refused the next page of the Bitbucket comments on"
+
+	next, err := url.Parse(address)
+	if err != nil || next.Scheme == "" || next.Host == "" {
+		return errors.New(refused + " an address that is not valid")
+	}
+
+	if next.Scheme != api.Scheme || !redirect.SameHostPort(api, next) {
+		return fmt.Errorf("%s %s://%s: the token goes only to %s://%s",
+			refused, next.Scheme, next.Host, api.Scheme, api.Host)
+	}
+
+	return nil
 }
 
 func (p *Provider) request(ctx context.Context) *resty.Request {

@@ -58,7 +58,7 @@ func check(from *url.URL, resp *http.Response) error {
 		return fmt.Errorf("%w from %s://%s to an address that is not valid", ErrRefused, from.Scheme, from.Host)
 	}
 
-	if to.Scheme != "https" || !sameHostPort(from, to) {
+	if to.Scheme != "https" || !SameHostPort(from, to) {
 		return fmt.Errorf(
 			"%w from %s://%s to %s://%s: the token goes only to HTTPS on the same host and port",
 			ErrRefused, from.Scheme, from.Host, to.Scheme, to.Host,
@@ -73,7 +73,7 @@ func check(from *url.URL, resp *http.Response) error {
 	return nil
 }
 
-func sameHostPort(a, b *url.URL) bool {
+func SameHostPort(a, b *url.URL) bool {
 	return strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
 }
 

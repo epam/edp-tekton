@@ -554,10 +554,7 @@ extraGitServerSecretNames: []
 # GitServers configuration section
 # GitServer creation depends on the gitProviders configuration, if gitProvider is not enabled,
 # the GitServer will not be created.
-# An entry takes secretRef (HTTPS) or nameSshKeySecret (SSH, default ci-<gitProvider>).
-# With secretRef the GitServer gets no gitUser, sshPort or nameSshKeySecret.
-# A github, gitlab or gerrit entry requires secretRef. A bitbucket entry supports nameSshKeySecret only.
-# A gitlab entry with nameSshKeySecret fails the render.
+# Each entry requires secretRef.
 gitServers: {}
 #   my-github:
 #     gitProvider: github
@@ -695,6 +692,10 @@ gitServers: {}
 #   my-bitbucket:
 #     gitProvider: bitbucket
 #     host: bitbucket.org
+#     # -- Secret with the keys token (the raw Atlassian API token),
+#     # username (x-bitbucket-api-token-auth) and secretString
+#     secretRef:
+#       name: ci-bitbucket
 #     webhook:
 #       skipWebhookSSLVerification: false
 #     eventListener:

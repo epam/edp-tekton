@@ -160,23 +160,20 @@ def test_gerrit_security_pipeline_clones_the_url_param(rendered):
     assert {"name": "url", "value": "$(params.git-source-url)"} in fetch["params"]
 
 
-def test_gerrit_autotests_sample_url_is_https(rendered):
-    run = pipeline_run(rendered["triggertemplate"]["gerrit-run-autotests"], {"gitSecretName": "team-a-app"})
+@pytest.mark.parametrize(
+    "provider, url",
+    [
+        ("gerrit", "https://<gerrit-host>/autotests.git"),
+        ("github", "https://github.com/<org-or-account-name>/autotests.git"),
+        ("gitlab", "https://gitlab.com/<org-or-account-name>/autotests.git"),
+        ("bitbucket", "https://bitbucket.org/<org-or-account-name>/autotests.git"),
+    ],
+)
+def test_autotests_sample_url_is_https(rendered, provider, url):
+    run = pipeline_run(rendered["triggertemplate"][f"{provider}-run-autotests"], {"gitSecretName": "team-a-app"})
 
     # The portal replaces a URL that holds "<".
-    assert source_url(run) == "https://<gerrit-host>/autotests.git"
-
-
-def test_github_autotests_sample_url_is_https(rendered):
-    run = pipeline_run(rendered["triggertemplate"]["github-run-autotests"], {"gitSecretName": "team-a-app"})
-
-    assert source_url(run) == "https://github.com/<org-or-account-name>/autotests.git"
-
-
-def test_gitlab_autotests_sample_url_is_https(rendered):
-    run = pipeline_run(rendered["triggertemplate"]["gitlab-run-autotests"], {"gitSecretName": "team-a-app"})
-
-    assert source_url(run) == "https://gitlab.com/<org-or-account-name>/autotests.git"
+    assert source_url(run) == url
 
 
 def test_trigger_resources_have_no_fixed_secret_name(rendered):

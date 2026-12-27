@@ -72,6 +72,8 @@ gitServers:
   my-bitbucket:
     gitProvider: bitbucket
     host: bitbucket.example.com
+    secretRef:
+      name: ci-bitbucket
     quickLink:
       enabled: true
     webhook:

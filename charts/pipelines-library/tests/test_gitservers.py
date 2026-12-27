@@ -60,21 +60,6 @@ def test_gerrit_git_server_with_secret_ref_renders():
     }
 
 
-def test_git_server_without_secret_ref_keeps_the_ssh_fields():
-    fields = """
-    nameSshKeySecret: my-ssh-secret
-    gitUser: ci-user
-    sshPort: 30022
-    """
-
-    spec = git_server_spec(helm_template(git_server_values("bitbucket", fields)))
-
-    assert spec["nameSshKeySecret"] == "my-ssh-secret"
-    assert spec["gitUser"] == "ci-user"
-    assert spec["sshPort"] == 30022
-    assert "secretRef" not in spec
-
-
 UPGRADE_GUIDE = (
     "https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18"
 )
@@ -91,7 +76,10 @@ UPGRADE_GUIDE = (
         '    secretRef:\n      name: ""',
     ],
 )
-@pytest.mark.parametrize("provider, title", [("github", "GitHub"), ("gitlab", "GitLab"), ("gerrit", "Gerrit")])
+@pytest.mark.parametrize(
+    "provider, title",
+    [("github", "GitHub"), ("gitlab", "GitLab"), ("gerrit", "Gerrit"), ("bitbucket", "Bitbucket")],
+)
 def test_git_server_without_secret_ref_fails_the_render(provider, title, fields):
     with pytest.raises(CalledProcessError) as error:
         helm_template(git_server_values(provider, fields))
@@ -101,15 +89,16 @@ def test_git_server_without_secret_ref_fails_the_render(provider, title, fields)
     assert UPGRADE_GUIDE in message
 
 
-def test_gitlab_git_server_with_both_secret_fields_fails_the_render():
+@pytest.mark.parametrize("provider", ["gitlab", "bitbucket"])
+def test_git_server_with_both_secret_fields_fails_the_render(provider):
     fields = """
     secretRef:
-      name: ci-gitlab
-    nameSshKeySecret: ci-gitlab
+      name: my-app-secret
+    nameSshKeySecret: my-app-secret
     """
 
     with pytest.raises(CalledProcessError) as error:
-        helm_template(git_server_values("gitlab", fields))
+        helm_template(git_server_values(provider, fields))
 
     assert (
         "gitServers.my-server: exactly one of secretRef and nameSshKeySecret must be set: "
@@ -117,41 +106,29 @@ def test_gitlab_git_server_with_both_secret_fields_fails_the_render():
     ) in error.value.stderr.decode()
 
 
-def test_gitlab_git_server_with_a_nulled_ssh_secret_renders():
+@pytest.mark.parametrize("provider", ["gitlab", "bitbucket"])
+def test_git_server_with_a_nulled_ssh_secret_renders(provider):
     fields = """
     secretRef:
-      name: ci-gitlab
+      name: my-app-secret
+    gitUser: ci-user
+    sshPort: 30022
     nameSshKeySecret: null
     """
 
-    spec = git_server_spec(helm_template(git_server_values("gitlab", fields)))
+    r = helm_template(
+        git_server_values(provider, fields),
+        show_only=["templates/resources/gitservers/gitserver.yaml"],
+    )
+    spec = git_server_spec(r)
 
     assert spec == {
         "gitHost": "git.example.com",
-        "gitProvider": "gitlab",
+        "gitProvider": provider,
         "httpsPort": 443,
-        "secretRef": {"name": "ci-gitlab"},
+        "secretRef": {"name": "my-app-secret"},
         "skipWebhookSSLVerification": False,
     }
-
-
-def test_bitbucket_git_server_with_secret_ref_fails_the_render():
-    fields = "    secretRef:\n      name: my-app-secret"
-
-    with pytest.raises(CalledProcessError) as error:
-        helm_template(git_server_values("bitbucket", fields))
-
-    message = error.value.stderr.decode()
-    assert "my-server" in message
-    assert "secretRef is not supported with gitProvider bitbucket" in message
-
-
-def test_bitbucket_git_server_with_the_ssh_secret_renders():
-    fields = "    nameSshKeySecret: my-ssh-secret"
-
-    spec = git_server_spec(helm_template(git_server_values("bitbucket", fields)))
-
-    assert spec["nameSshKeySecret"] == "my-ssh-secret"
 
 
 def test_github_git_server_of_a_disabled_provider_does_not_fail_the_render():
@@ -171,17 +148,10 @@ def role_secret_names(r, role):
 
 
 @pytest.mark.parametrize("role", ROLES)
-@pytest.mark.parametrize(
-    "provider, fields, secret",
-    [
-        ("gitlab", "    secretRef:\n      name: my-app-secret", "my-app-secret"),
-        ("bitbucket", "    nameSshKeySecret: my-ssh-secret", "my-ssh-secret"),
-    ],
-)
-def test_role_lists_the_secret_of_a_git_server_entry(role, provider, fields, secret):
-    r = helm_template(git_server_values(provider, fields))
+def test_role_lists_the_secret_of_a_git_server_entry(role):
+    r = helm_template(git_server_values("bitbucket", "    secretRef:\n      name: my-app-secret"))
 
-    assert secret in role_secret_names(r, role)
+    assert "my-app-secret" in role_secret_names(r, role)
 
 
 @pytest.mark.parametrize("role", ROLES)

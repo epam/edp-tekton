@@ -11,6 +11,8 @@ gitServers:
   my-bitbucket:
     gitProvider: bitbucket
     host: bitbucket.com
+    secretRef:
+      name: ci-bitbucket
     quickLink:
       enabled: true
     webhook:
@@ -48,10 +50,9 @@ gitServers:
     gitserver = r["gitserver"]["my-bitbucket"]["spec"]
     assert "bitbucket.com" == gitserver["gitHost"]
     assert "bitbucket" == gitserver["gitProvider"]
-    assert "git" == gitserver["gitUser"]
     assert 443 == gitserver["httpsPort"]
-    assert "ci-bitbucket" == gitserver["nameSshKeySecret"]
-    assert 22 == gitserver["sshPort"]
+    assert {"name": "ci-bitbucket"} == gitserver["secretRef"]
+    assert not {"gitUser", "nameSshKeySecret", "sshPort"} & gitserver.keys()
     assert "https://my-custom-ingress-name.example.com" == gitserver["webhookUrl"]
 
     guicklink = r["quicklink"]["my-bitbucket"]["spec"]

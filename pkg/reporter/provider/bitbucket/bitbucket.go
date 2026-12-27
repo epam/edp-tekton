@@ -21,9 +21,7 @@ type Provider struct {
 	token  string
 }
 
-// New creates a Bitbucket Cloud provider. The token is the base64-encoded
-// credentials stored in the GitServer secret, sent as Basic authorization
-// (same convention as the interceptor's Bitbucket integration).
+// New creates a Bitbucket Cloud provider. The token is a raw Atlassian API token.
 // Transient API failures are retried per the shared retry policy; build
 // statuses are keyed upserts, so retrying is always safe.
 func New(token string) *Provider {
@@ -235,5 +233,5 @@ func (p *Provider) request(ctx context.Context) *resty.Request {
 	return p.client.R().
 		SetContext(ctx).
 		ForceContentType("application/json").
-		SetHeader("Authorization", fmt.Sprintf("Basic %s", p.token))
+		SetHeader("Authorization", fmt.Sprintf("Bearer %s", p.token))
 }

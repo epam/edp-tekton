@@ -24,7 +24,7 @@ func newTestProvider(t *testing.T, handler http.Handler) *Provider {
 
 	// Configure retries exactly as New does, so tests exercise the production
 	// retry policy.
-	return NewWithClient(retry.ConfigureResty(resty.New().SetBaseURL(server.URL)), "dGVzdA==")
+	return NewWithClient(retry.ConfigureResty(resty.New().SetBaseURL(server.URL)), "api-token")
 }
 
 func newComment(id int, raw string) comment {
@@ -41,7 +41,7 @@ func TestUpsertCommentUpdatesExisting(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repositories/ws/repo/pullrequests/3/comments", func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "Basic dGVzdA==", r.Header.Get("Authorization"))
+		assert.Equal(t, "Bearer api-token", r.Header.Get("Authorization"))
 
 		_ = json.NewEncoder(w).Encode(commentsPage{Values: []comment{
 			newComment(1, "unrelated"),
@@ -192,7 +192,7 @@ func TestSetCommitStatusPostsInProgress(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /repositories/ws/repo/commit/abc123/statuses/build",
 		func(w http.ResponseWriter, r *http.Request) {
-			assert.Equal(t, "Basic dGVzdA==", r.Header.Get("Authorization"))
+			assert.Equal(t, "Bearer api-token", r.Header.Get("Authorization"))
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&posted))
 
 			w.WriteHeader(http.StatusCreated)

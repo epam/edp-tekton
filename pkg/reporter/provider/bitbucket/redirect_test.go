@@ -30,6 +30,6 @@ func TestNew_Redirect(t *testing.T) {
 	})
 	t.Run("followed on the same host", func(t *testing.T) {
 		testtransport.AssertFollowsRedirect(
-			t, "api.bitbucket.org", "Basic api-token", `{}`, upsert(types.CommentStrategyUpdate))
+			t, "api.bitbucket.org", "Bearer api-token", `{}`, upsert(types.CommentStrategyUpdate))
 	})
 }

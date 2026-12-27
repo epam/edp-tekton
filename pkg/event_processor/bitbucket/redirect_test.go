@@ -39,6 +39,6 @@ func TestNewEventProcessor_Redirect(t *testing.T) {
 	})
 	t.Run("followed on the same host", func(t *testing.T) {
 		testtransport.AssertFollowsRedirect(
-			t, apiHost, "Basic test-token", `{"values": [{"message": "fix"}]}`, process)
+			t, apiHost, "Bearer test-token", `{"values": [{"message": "fix"}]}`, process)
 	})
 }

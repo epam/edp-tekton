@@ -108,6 +108,7 @@ func TestBitbucketEventProcessor_Process_WebhookSignature(t *testing.T) {
 
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					requests.Add(1)
+					assert.Equal(t, "Bearer api-token", r.Header.Get("Authorization"))
 					w.Header().Set("Content-Type", "application/json")
 
 					_, _ = w.Write([]byte(`{"values": [{"message": "fix"}]}`))

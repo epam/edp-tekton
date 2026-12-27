@@ -8,7 +8,6 @@
 {{- if and (eq $server.gitProvider "gitlab") $server.nameSshKeySecret }}
 {{- fail (printf "gitServers.%s: exactly one of secretRef and nameSshKeySecret must be set: remove nameSshKeySecret" $name) }}
 {{- end }}
-{{- /* HTTPS Git needs the raw token, the Bitbucket API calls need base64 of email:token. One key holds one of them. */}}
 {{- if and (eq $server.gitProvider "bitbucket") (hasKey $server "secretRef") }}
 {{- fail (printf "gitServers.%s: secretRef is not supported with gitProvider bitbucket: use nameSshKeySecret" $name) }}
 {{- end }}

@@ -12,7 +12,7 @@ global:
 """
 
 FALLBACK_MOUNT = "/etc/bitbucket-set-status"
-TOKEN = "ZmFrZS11c2VyOmZha2UtdG9rZW4="
+TOKEN = "fake-api-token"
 
 
 @pytest.fixture(scope="module")
@@ -44,7 +44,7 @@ def test_token_is_read_from_the_workspace_file(rendered, tmp_path):
         "url": "https://api.bitbucket.org/2.0/repositories/org/app/commit/aa922fe4/statuses/build",
         "headers": {
             "User-Agent": "TektonCD, the peaceful cat",
-            "Authorization": f"Basic {TOKEN}",
+            "Authorization": f"Bearer {TOKEN}",
             "Accept": "application/json",
             "Content-Type": "application/json",
         },
@@ -61,9 +61,16 @@ def test_fallback_secret_is_used_without_the_workspace(rendered, tmp_path):
     )
 
     assert code == 0, output
-    assert [r["headers"]["Authorization"] for r in requests] == [f"Basic {TOKEN}"]
+    assert [r["headers"]["Authorization"] for r in requests] == [f"Bearer {TOKEN}"]
     assert f"Token file: {tmp_path}/fallback/api-token\n" in output
     assert TOKEN not in output
+
+
+def test_auth_type_sets_the_scheme_of_the_authorization_header(rendered, tmp_path):
+    code, output, requests = _run(rendered, tmp_path, workspace={"token": TOKEN}, AUTH_TYPE="Basic")
+
+    assert code == 0, output
+    assert [r["headers"]["Authorization"] for r in requests] == [f"Basic {TOKEN}"]
 
 
 @pytest.mark.parametrize(

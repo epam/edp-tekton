@@ -711,3 +711,56 @@ func TestEventProcessor_processMergeEvent(t *testing.T) {
 		})
 	}
 }
+
+func TestBitbucketEventProcessor_Process_RefusedToken(t *testing.T) {
+	t.Parallel()
+
+	const failure = "failed to get PR latest commit message: status "
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, codebaseApi.AddToScheme(scheme))
+	require.NoError(t, corev1.AddToScheme(scheme))
+
+	tests := []struct {
+		name    string
+		status  int
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "empty answer",
+			status:  http.StatusUnauthorized,
+			wantErr: failure + "401 Unauthorized",
+		},
+		{
+			name:    "answer with a cause",
+			status:  http.StatusForbidden,
+			body:    `{"error": {"message": "missing scope"}}`,
+			wantErr: failure + `403 Forbidden {"error": {"message": "missing scope"}}`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(tt.status)
+				_, _ = w.Write([]byte(tt.body))
+			}))
+			t.Cleanup(server.Close)
+
+			p := NewEventProcessor(
+				fake.NewClientBuilder().WithScheme(scheme).WithObjects(createTestKubeObjects()...).Build(),
+				&EventProcessorOptions{RestyClient: resty.New().SetBaseURL(server.URL)},
+			)
+			body := []byte(`{"repository": {"full_name": "o/r"},
+				"pullrequest": {"id": 1, "destination": {"branch": {"name": "master"}}}}`)
+
+			_, err := p.Process(
+				context.Background(), signedHeader(body, testWebhookSecret), body, "default", "pullrequest:created")
+
+			require.EqualError(t, err, tt.wantErr)
+		})
+	}
+}

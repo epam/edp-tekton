@@ -25,7 +25,7 @@ spec:
   workspaces:
     - name: git-creds
       description: |
-        The GitServer secret. The token is read from the key `token`.
+        The GitServer secret. The raw API token is read from the key `token`.
         Not bound: the token comes from BITBUCKET_TOKEN_SECRET_NAME.
       optional: true
   volumes:
@@ -51,13 +51,14 @@ spec:
       type: string
     - name: BITBUCKET_TOKEN_SECRET_NAME
       description: |
-        Secret with the Bitbucket token, used when the workspace git-creds is not
+        Secret with the raw Bitbucket API token, used when the workspace git-creds is not
         bound. Default: bitbucket
       type: string
       default: bitbucket
     - name: BITBUCKET_TOKEN_SECRET_KEY
       description: |
-        The key within the kubernetes secret that contains the Bitbucket token, default: token
+        The key within the kubernetes secret that contains the raw Bitbucket API token,
+        default: token
       type: string
       default: token
     - name: SHA
@@ -91,9 +92,10 @@ spec:
       default: ""
     - name: AUTH_TYPE
       description: |
-        The type of authentication to use. You could use the less secure "Basic" for example.
+        The authentication scheme of the Authorization header. The token follows it
+        unchanged. Default: Bearer
       type: string
-      default: Basic
+      default: Bearer
     - name: IMAGE
       description: |
         Image providing the python binary which this task uses.

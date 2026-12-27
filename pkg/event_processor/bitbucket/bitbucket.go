@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/go-resty/resty/v2"
 	"go.uber.org/zap"
@@ -134,7 +135,7 @@ func (p *EventProcessor) getPRLatestCommitMessage(
 	r, err := p.restyClient.R().
 		SetContext(ctx).
 		ForceContentType("application/json").
-		SetHeader("Authorization", fmt.Sprintf("Basic %s", gitServerToken)).
+		SetHeader("Authorization", fmt.Sprintf("Bearer %s", gitServerToken)).
 		SetResult(&commits).
 		Get(fmt.Sprintf("/repositories/%s/pullrequests/%d/commits?fields=values.message&pagelen=1", repoFullName, prID))
 	if err != nil {
@@ -142,7 +143,8 @@ func (p *EventProcessor) getPRLatestCommitMessage(
 	}
 
 	if r.IsError() {
-		return "", fmt.Errorf("failed to get PR latest commit message: %s", r.String())
+		return "", fmt.Errorf("failed to get PR latest commit message: status %s",
+			strings.TrimSpace(r.Status()+" "+r.String()))
 	}
 
 	if len(commits.Values) == 0 {

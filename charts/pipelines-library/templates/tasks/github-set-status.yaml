@@ -37,11 +37,9 @@ spec:
   params:
     - name: GIT_SOURCE_URL
       description: |
-        Clone URL of the repository. When set, it selects the API host and path
+        HTTPS clone URL of the repository. When set, it selects the API host and path
         prefix, and GITHUB_HOST_URL and API_PATH_PREFIX are ignored.
-        github.com: api.github.com. Other hosts: the same host with /api/v3.
-        API port: the port of an HTTPS URL, 443 for an SSH URL. A GitServer with
-        another httpsPort needs secretRef.
+        github.com: api.github.com. Other hosts: the same host and port with /api/v3.
       default: ""
       type: string
     - name: GITHUB_HOST_URL
@@ -202,7 +200,7 @@ spec:
             if not source_url:
                 return os.getenv("GITHUB_HOST_URL"), os.getenv("API_PATH_PREFIX")
             host = clone_url_host("GIT_SOURCE_URL", source_url)
-            if host.partition(":")[0] in ("github.com", "ssh.github.com"):
+            if host.partition(":")[0] == "github.com":
                 return "api.github.com", ""
             return host, "/api/v3"
 

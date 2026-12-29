@@ -1,6 +1,7 @@
 """GIT_INIT_BINARY=<path> replaces the git-init stand-in with a real git-init binary."""
 import base64
 import http.server
+import json
 import os
 import pathlib
 import re
@@ -38,17 +39,10 @@ done
 git init "$path"
 cd "$path"
 git remote add origin "$url"
-git config core.sshCommand "ssh -o StrictHostKeyChecking=accept-new"
 git config http.sslVerify "$ssl_verify"
 git fetch --recurse-submodules=yes "--depth=$depth" origin --update-head-ok --force "$revision"
 git checkout -f FETCH_HEAD
 [ "$submodules" != true ] || git submodule update --recursive --init "--depth=$depth"
-"""
-
-FAKE_SSH = """#!/usr/bin/env sh
-echo "$@" >> "$FAKE_SSH_LOG"
-for command in "$@"; do :; done
-exec sh -c "$command"
 """
 
 RECORDER = """#!/usr/bin/env sh
@@ -220,7 +214,6 @@ class Sandbox:
         )
         self.custom_ca = tmp_path / "custom-ca"
         self.custom_ca.mkdir()
-        self.ssh_log = tmp_path / "ssh.log"
         self.repositories = tmp_path / "repositories"
         self.repositories.mkdir()
         self._certificate = certificate
@@ -229,7 +222,6 @@ class Sandbox:
         self._bin = tmp_path / "bin"
         self._bin.mkdir()
         self._git_init = os.environ.get("GIT_INIT_BINARY") or self._script("git-init", GIT_INIT)
-        self._script("ssh", FAKE_SSH)
         self.command_log = tmp_path / "commands.log"
         for name in ("git", "cat", "tr", "cp", "chmod"):
             self._script(name, RECORDER.format(name=name, path=shutil.which(name)))
@@ -320,7 +312,6 @@ class Sandbox:
             "PATH": f"{self._bin}:{os.environ['PATH']}",
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_TERMINAL_PROMPT": "0",
-            "FAKE_SSH_LOG": str(self.ssh_log),
             "COMMAND_LOG": str(self.command_log),
             **{item["name"]: resolve(item["value"]) for item in step["env"]},
             **extra_env,
@@ -394,7 +385,6 @@ def test_clone_over_https_with_a_private_ca(sandbox):
     commands = sandbox.command_log.read_text()
     assert "command: tr -d \\r\\n" in commands, "the helper commands are recorded"
     _assert_no_token(commands, sandbox.token)
-    assert not (sandbox.home / ".ssh").exists()
     assert not _files_with(sandbox.token, sandbox.home, sandbox.output)
 
 
@@ -440,7 +430,6 @@ def test_push_over_https_reads_the_secret_on_each_git_call(sandbox):
     assert "command: git push --tags" in commands
     _assert_no_token(commands, sandbox.token)
     _assert_no_token(commands, new_token)
-    assert not (sandbox.home / ".ssh").exists()
     assert not _files_with(new_token, sandbox.home, sandbox.output)
 
 
@@ -467,6 +456,21 @@ def test_no_process_has_the_token_in_arguments_or_environment(sandbox, task):
         assert "git-remote-http" in table or "remote-https" in table
         assert f"PARAM_USER_HOME={sandbox.home}" in table
         _assert_no_token(table, sandbox.token)
+
+
+@pytest.mark.parametrize("task", ["git-clone", "git-cli"])
+def test_git_works_without_the_private_ca_secret(sandbox, task):
+    sandbox.repository()
+    url = f"https://localhost:{sandbox.server().port}/private.git"
+    system_ca = {"GIT_SSL_CAINFO": str(sandbox.ca_workspace() / "ca-bundle.crt")}
+
+    if task == "git-clone":
+        code, output = sandbox.clone(url, **system_ca)
+    else:
+        sandbox.checkout(url)
+        code, output = sandbox.cli("git push origin HEAD:refs/heads/new", **system_ca)
+
+    assert code == 0, output
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "localhost"])
@@ -582,7 +586,6 @@ def test_a_public_repository_needs_no_token_in_the_secret(sandbox):
     code, output = sandbox.clone(f"https://localhost:{server.port}/public.git")
 
     assert code == 0, output
-    assert not (sandbox.home / ".ssh").exists()
 
 
 def test_a_secret_without_a_token_is_reported(sandbox):
@@ -639,13 +642,12 @@ def test_the_ca_of_the_basic_auth_workspace_has_priority(sandbox):
     assert code == 0, output
 
 
-def test_spaces_around_an_https_url_do_not_select_ssh(sandbox):
+def test_spaces_around_an_https_url_are_ignored(sandbox):
     sandbox.trust_certificate()
 
     _, output = sandbox.clone(" https://localhost:1/private.git ")
 
     assert (sandbox.home / ".git-auth-helper").exists(), output
-    assert not (sandbox.home / ".ssh").exists()
 
 
 def test_credentials_in_the_origin_url_are_not_logged(sandbox):
@@ -658,57 +660,51 @@ def test_credentials_in_the_origin_url_are_not_logged(sandbox):
     assert "origin-password" not in output
 
 
-def _use_ssh_secret(sandbox, **keys):
-    # Plain files: chmod -R does not follow the links of a mounted Secret on macOS.
-    sandbox.secret.path = sandbox.root / "ssh-secret"
-    sandbox.secret.path.mkdir()
-    for key, value in {"id_rsa": "PRIVATE KEY", **keys}.items():
-        (sandbox.secret.path / key).write_text(value)
+@pytest.mark.parametrize("task", ["git-clone", "git-cli"])
+@pytest.mark.parametrize("url", [
+    "ssh://git@git.example.com:22/org/app",
+    "git@git.example.com:org/app.git",
+    "http://git.example.com/org/app.git",
+])
+def test_a_url_that_is_not_https_fails_with_a_clear_error(sandbox, task, url):
+    if task == "git-clone":
+        code, output = sandbox.clone(url)
+        source = "The param url"
+    else:
+        sandbox.checkout(url)
+        code, output = sandbox.cli("touch ../git-script-ran")
+        source = "The URL of the remote origin"
+
+    assert code == 1, output
+    assert f"{source} is not an https:// URL. SSH and HTTP are not supported." in output
+    assert not (sandbox.output / "git-script-ran").exists()
 
 
-def _assert_ssh_directory_copied(sandbox):
-    ssh = sandbox.home / ".ssh"
-    assert (ssh / "id_rsa").read_text() == "PRIVATE KEY\n"
-    assert (ssh / "id_rsa").stat().st_mode & 0o777 == 0o400
-    assert ssh.stat().st_mode & 0o777 == 0o700
-    config = sandbox.home / ".gitconfig"
-    assert not config.exists() or not re.search(r"credential|sslCAInfo", config.read_text())
-
-
-@pytest.mark.parametrize("form", ["ssh://git@git.example.com:22{path}", "git@git.example.com:{path}"])
-def test_clone_and_push_over_ssh(sandbox, form):
-    repository = sandbox.repository()
-    # A secret with both credential sets: the URL selects the transport.
-    _use_ssh_secret(sandbox, username=USERNAME, token=sandbox.token)
-    sandbox.trust_certificate()
-    url = form.format(path=repository)
-
-    code, output = sandbox.clone(url)
-    assert code == 0, output
-    assert sandbox.result("commit") == _git("rev-parse", "main", cwd=repository)
-    _assert_ssh_directory_copied(sandbox)
-
-    # git-cli runs in its own pod.
-    sandbox.home = sandbox.root / "home-git-cli"
-    sandbox.home.mkdir()
-    code, output = sandbox.cli("git tag -a v1 -m one\ngit push --tags")
-    assert code == 0, output
-    assert _git("tag", cwd=repository) == "v1"
-    _assert_ssh_directory_copied(sandbox)
-    # core.sshCommand of git-init is used by git-clone, GIT_SSH_COMMAND by git-cli.
-    calls = sandbox.ssh_log.read_text().splitlines()
-    assert "StrictHostKeyChecking=accept-new" in calls[0]
-    assert f"-i {sandbox.home}/.ssh/id_rsa -o StrictHostKeyChecking=no" in calls[-1]
-
-
-def test_git_cli_without_origin_uses_the_ssh_directory(sandbox):
+def test_git_cli_without_a_remote_fails_with_a_clear_error(sandbox):
     sandbox.checkout()
-    _use_ssh_secret(sandbox)
+
+    code, output = sandbox.cli("touch ../git-script-ran")
+
+    assert code == 1, output
+    assert "The repository has no remote origin." in output
+    assert not (sandbox.output / "git-script-ran").exists()
+
+
+def test_a_refused_origin_url_is_not_logged(sandbox):
+    sandbox.checkout("http://user:origin-password@git.example.com/org/app.git")
 
     code, output = sandbox.cli("git status")
 
-    assert code == 0, output
-    _assert_ssh_directory_copied(sandbox)
+    assert code == 1, output
+    assert "origin-password" not in output
+
+
+def test_no_task_has_an_ssh_command_or_a_host_key_setting(tasks):
+    text = json.dumps(tasks)
+
+    found = [part for part in ("GIT_SSH", "sshCommand", "HostKey", "known_hosts", "id_rsa", "/.ssh")
+             if part in text]
+    assert found == []
 
 
 @pytest.mark.parametrize("task", [

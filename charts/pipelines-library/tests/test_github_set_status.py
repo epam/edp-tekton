@@ -52,12 +52,10 @@ def test_token_is_read_from_the_workspace_file(rendered, tmp_path):
     "source_url, host, prefix",
     [
         ("https://github.com/org/app.git", "api.github.com", ""),
-        ("git@github.com:org/app.git", "api.github.com", ""),
-        ("ssh://git@ssh.github.com:443/org/app", "api.github.com", ""),
+        ("github.com", "api.github.com", ""),
         ("https://git.example.com/org/app.git", "git.example.com", "/api/v3"),
         ("https://git.example.com:8443/org/app.git", "git.example.com:8443", "/api/v3"),
-        ("git@git.example.com:org/app.git", "git.example.com", "/api/v3"),
-        ("ssh://git@git.example.com:2222/org/app", "git.example.com", "/api/v3"),
+        ("git.example.com", "git.example.com", "/api/v3"),
     ],
 )
 def test_api_host_is_taken_from_the_clone_url(rendered, tmp_path, source_url, host, prefix):
@@ -73,15 +71,20 @@ def test_api_host_is_taken_from_the_clone_url(rendered, tmp_path, source_url, ho
 @pytest.mark.parametrize(
     "source_url",
     ["https:///org/app.git", "https://", "https://[git.example.com/org/app.git",
-     "https://git.example.com:port/org/app.git"],
+     "https://git.example.com:port/org/app.git", "ssh://git@ssh.github.com:443/org/app",
+     "ssh://git@git.example.com:2222/org/app", "git@github.com:org/app.git",
+     "git.example.com:org/app.git"],
 )
-def test_url_without_a_host_fails_before_the_request(rendered, tmp_path, source_url):
+def test_unusable_url_fails_before_the_request(rendered, tmp_path, source_url):
     code, output, requests = _run(
         rendered, tmp_path, workspace={"token": TOKEN}, GIT_SOURCE_URL=source_url
     )
 
     assert code == 1
-    assert "No usable host in GIT_SOURCE_URL" in output
+    assert (
+        "No usable host in GIT_SOURCE_URL: an https:// URL or a host name is necessary, "
+        "SSH is not supported"
+    ) in output
     assert "Traceback" not in output
     assert not requests
 

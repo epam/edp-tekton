@@ -164,8 +164,6 @@ def _comment(enabled, tmp_path, source_url, workspace=None, fallback=None):
     [
         ("https://git.example.com/group/gitops.git", "git.example.com"),
         ("https://git.example.com:8443/group/gitops.git", "git.example.com:8443"),
-        ("ssh://git@git.example.com:2222/group/gitops", "git.example.com"),
-        ("git@git.example.com:group/gitops.git", "git.example.com"),
     ],
 )
 def test_comment_goes_to_the_clone_host_with_the_token_of_its_git_server(
@@ -185,6 +183,17 @@ def test_comment_goes_to_the_clone_host_with_the_token_of_its_git_server(
     assert {r["headers"]["PRIVATE-TOKEN"] for r in requests} == {TOKEN}
     assert all(r["headers"].get("User-Agent") for r in requests)
     assert TOKEN not in output
+
+
+def test_comment_for_an_ssh_url_sends_no_request(enabled, tmp_path):
+    code, output, requests = _comment(
+        enabled, tmp_path, "ssh://git@git.example.com:2222/group/gitops",
+        workspace={"token": TOKEN},
+    )
+
+    assert code == 1
+    assert "No usable host in GITOPS_URL" in output
+    assert not requests
 
 
 def test_comment_uses_the_named_secret_without_the_workspace(enabled, tmp_path):

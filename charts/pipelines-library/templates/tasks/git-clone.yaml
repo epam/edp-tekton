@@ -29,11 +29,9 @@ spec:
     - name: ssh-directory
       optional: true
       description: |
-        Credentials for the Git remote. The scheme of the `url` param selects the use:
-        - https: a Git credential helper reads the files `username` and `token` on
-          each Git call, only for the scheme, host and port of the URL. Nothing is copied.
-        - other: a .ssh directory with private key, known_hosts, config, etc. Copied
-          to the user's home before git commands are executed.
+        The GitServer secret with the Git credentials. A Git credential helper reads
+        the files `username` and `token` on each Git call, only for the scheme, host
+        and port of the `url` param. Nothing is copied.
         Binding a Secret to this Workspace is strongly recommended over other volume types.
     - name: basic-auth
       optional: true
@@ -50,7 +48,7 @@ spec:
         verify the peer with when fetching or pushing over HTTPS.
   params:
     - name: url
-      description: Repository URL to clone from.
+      description: HTTPS URL of the repository to clone from.
       type: string
     - name: revision
       description: Revision to checkout. (branch, tag, sha, ref, etc...)
@@ -189,7 +187,7 @@ spec:
           chmod 400 "${PARAM_USER_HOME}/.gitconfig"
         fi
 
-        setup_git_auth "${PARAM_URL}"
+        setup_git_auth "${PARAM_URL}" "The param url"
 
         if [ "${WORKSPACE_SSL_CA_DIRECTORY_BOUND}" = "true" ] ; then
            export GIT_SSL_CAPATH="${WORKSPACE_SSL_CA_DIRECTORY_PATH}"

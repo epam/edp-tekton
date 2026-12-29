@@ -14,7 +14,7 @@ global:
 """
 
 REQUIRED = {
-    "GITLAB_HOST_URL": "git@example.com:mike/diaspora.git",
+    "GITLAB_HOST_URL": "https://example.com/mike/diaspora.git",
     "REPO_FULL_NAME": "mike/diaspora",
     "SHA": "aa922fe4",
     "TARGET_URL": "https://portal.example.com/run/1",

@@ -18,16 +18,18 @@ def read_token(bound, workspace, fallback):
 
 def source_host(name, source_url):
     source_url = source_url.strip()
+    # user@host:path and host:/path are SSH URLs, not host names.
+    if "@" not in source_url and ":/" not in source_url:
+        source_url = "https://" + source_url
     try:
-        # A bare host and user@host:path have no scheme.
-        url = urllib.parse.urlsplit(source_url if "://" in source_url else "ssh://" + source_url)
-        host = url.hostname
-        # An SSH port is not the API port.
-        port = url.port if url.scheme == "https" else None
+        url = urllib.parse.urlsplit(source_url)
+        host = url.hostname if url.scheme == "https" else None
+        port = url.port
     except ValueError:
         host = port = None
     if not host:
-        sys.exit("No usable host in " + name)
+        sys.exit("No usable host in {}: an https:// URL or a host name is necessary, "
+                 "SSH is not supported".format(name))
     return "{}:{}".format(host, port) if port else host
 {{- end -}}
 

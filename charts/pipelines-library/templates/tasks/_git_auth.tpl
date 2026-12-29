@@ -1,7 +1,5 @@
 {{/*
-Shell function setup_git_auth URL, shared by the git-clone and git-cli scripts.
-https:// URL: credential helper and private CA for the host of the URL.
-Any other URL: the ssh-directory workspace is copied to ~/.ssh.
+Shell function setup_git_auth URL SUBJECT, shared by the git-clone and git-cli scripts.
 Step environment: PARAM_USER_HOME, WORKSPACE_SSH_DIRECTORY_BOUND, WORKSPACE_SSH_DIRECTORY_PATH.
 Step volume mount: edp-tekton.gitCustomCAVolumeMount.
 */}}
@@ -11,17 +9,12 @@ setup_git_auth() {
   GIT_AUTH_URL="$(printf '%s' "$1" | tr -d ' \t\r\n')"
   case "${GIT_AUTH_URL}" in
     https://*) setup_git_https "${GIT_AUTH_URL}" ;;
-    *) setup_git_ssh ;;
+    *)
+      echo "$2 is not an https:// URL. SSH and HTTP are not supported." >&2
+      echo "SSH URL of a GitServer: set secretRef in the GitServer, then start a new run. A rerun keeps the old URL." >&2
+      exit 1
+      ;;
   esac
-}
-
-setup_git_ssh() {
-  if [ "${WORKSPACE_SSH_DIRECTORY_BOUND}" = "true" ] ; then
-    cp -R "${WORKSPACE_SSH_DIRECTORY_PATH}" "${PARAM_USER_HOME}"/.ssh
-    chmod 700 "${PARAM_USER_HOME}"/.ssh
-    echo "" >> "${PARAM_USER_HOME}"/.ssh/id_rsa
-    chmod -R 400 "${PARAM_USER_HOME}"/.ssh/*
-  fi
 }
 
 setup_git_https() {

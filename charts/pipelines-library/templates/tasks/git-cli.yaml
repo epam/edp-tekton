@@ -33,11 +33,9 @@ spec:
     - name: ssh-directory
       optional: true
       description: |
-        Credentials for the Git remote. The scheme of remote `origin` selects the use:
-        - https: a Git credential helper reads the files `username` and `token` on
-          each Git call, only for the scheme, host and port of the URL. Nothing is copied.
-        - other: a .ssh directory with private key, known_hosts, config, etc. Copied
-          to the user's home before git commands are executed.
+        The GitServer secret with the Git credentials. A Git credential helper reads
+        the files `username` and `token` on each Git call, only for the scheme, host
+        and port of the remote `origin`. Nothing is copied.
         Binding a Secret to this Workspace is strongly recommended over other volume types.
     - name: basic-auth
       optional: true
@@ -88,8 +86,6 @@ spec:
       image: $(params.BASE_IMAGE)
       workingDir: $(workspaces.source.path)
       env:
-        - name: GIT_SSH_COMMAND
-          value: ssh -i $(params.USER_HOME)/.ssh/id_rsa -o StrictHostKeyChecking=no
         - name: HOME
           value: $(params.USER_HOME)
         - name: PARAM_VERBOSE
@@ -127,7 +123,11 @@ spec:
         git config --global --add safe.directory '*'
 
         # Needs safe.directory: Git ignores the config of a repository owned by another uid.
-        setup_git_auth "$(git remote get-url origin 2>/dev/null || true)"
+        ORIGIN_URL="$(git remote get-url origin)" || {
+          echo "The repository has no remote origin." >&2
+          exit 1
+        }
+        setup_git_auth "${ORIGIN_URL}" "The URL of the remote origin"
 
         # The URL of a custom origin can contain credentials: no trace before this line.
         if [ "${PARAM_VERBOSE}" = "true" ] ; then

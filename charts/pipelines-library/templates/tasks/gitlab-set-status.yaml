@@ -37,10 +37,8 @@ spec:
   params:
     - name: GITLAB_HOST_URL
       description: |
-        The GitLab host or a clone URL of the repository: "https://host[:port]/path.git",
-        "ssh://git@host[:port]/path" or "git@host:path.git".
-        API port: the port of an HTTPS URL, 443 for an SSH URL. A GitServer with
-        another httpsPort needs secretRef.
+        The GitLab host or the HTTPS clone URL of the repository:
+        "https://host[:port]/path.git". API port: the port of the URL, default 443.
       default: "gitlab.com"
       type: string
     - name: API_PATH_PREFIX

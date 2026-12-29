@@ -33,9 +33,9 @@ func testGitServerInfo() *gitserver.Info {
 	return &gitserver.Info{
 		Name:       "my-git",
 		Provider:   codebaseApi.GitProviderGithub,
-		Host:       "git.example.com",
+		APIURL:     "https://git.example.com/api/v3",
 		SecretName: "ci-secret",
-		CloneURL:   "ssh://git@git.example.com:22/o/r",
+		CloneURL:   "https://git.example.com/o/r.git",
 		Token:      "api-token",
 	}
 }
@@ -44,7 +44,7 @@ func testGitServerExtension() map[string]string {
 	return map[string]string{
 		"name":       "my-git",
 		"secretName": "ci-secret",
-		"cloneUrl":   "ssh://git@git.example.com:22/o/r",
+		"cloneUrl":   "https://git.example.com/o/r.git",
 	}
 }
 

@@ -5,7 +5,7 @@ import pytest
 from .helpers import helm_template
 
 
-def git_server_values(provider, fields=""):
+def git_server_values(provider, fields="", address="url: https://git.example.com"):
     return f"""
 global:
   dnsWildCard: "example.com"
@@ -14,7 +14,7 @@ global:
 gitServers:
   my-server:
     gitProvider: {provider}
-    host: git.example.com
+    {address}
 {fields}
     webhook:
       skipWebhookSSLVerification: false
@@ -34,26 +34,38 @@ PROVIDERS = [
 ]
 
 
-@pytest.mark.parametrize("ssh_fields", [
+@pytest.mark.parametrize("old_fields", [
     "",
-    "    nameSshKeySecret: null\n    gitUser: null\n    sshPort: null",
+    "    nameSshKeySecret: null\n    gitUser: null\n    sshPort: null\n    host: null\n    httpsPort: null",
 ])
 @pytest.mark.parametrize("provider", [provider for provider, _ in PROVIDERS])
-def test_git_server_renders_only_the_secret_ref(provider, ssh_fields):
-    fields = f"    secretRef:\n      name: my-app-secret\n{ssh_fields}"
+def test_git_server_renders_only_the_url_and_the_secret_ref(provider, old_fields):
+    fields = f"    secretRef:\n      name: my-app-secret\n{old_fields}"
 
     r = helm_template(
-        git_server_values(provider, fields),
+        git_server_values(provider, fields, address="url: https://git.example.com:8443"),
         show_only=["templates/resources/gitservers/gitserver.yaml"],
     )
 
     assert git_server_spec(r) == {
-        "gitHost": "git.example.com",
+        "url": "https://git.example.com:8443",
         "gitProvider": provider,
-        "httpsPort": 443,
         "secretRef": {"name": "my-app-secret"},
         "skipWebhookSSLVerification": False,
     }
+
+
+@pytest.mark.parametrize("quick_link, want", [
+    ("", "https://git.example.com:8443"),
+    ("\n      host: null", "https://git.example.com:8443"),
+    ("\n      host: git-external.example.com", "https://git-external.example.com"),
+])
+def test_quick_link_follows_the_url_or_its_own_host(quick_link, want):
+    fields = f"    secretRef:\n      name: ci-git\n    quickLink:\n      enabled: true{quick_link}"
+
+    r = helm_template(git_server_values("gitlab", fields, address="url: https://git.example.com:8443"))
+
+    assert r["quicklink"]["my-server"]["spec"]["url"] == want
 
 
 UPGRADE_GUIDE = (
@@ -73,24 +85,48 @@ UPGRADE_GUIDE = (
 )
 @pytest.mark.parametrize("provider, title", PROVIDERS)
 def test_git_server_without_secret_ref_fails_the_render(provider, title, fields):
-    with pytest.raises(CalledProcessError) as error:
-        helm_template(git_server_values(provider, fields))
+    message = render_error(provider, fields)
 
-    message = error.value.stderr.decode()
     assert f"my-server: a {title} GitServer requires secretRef.name" in message
     assert UPGRADE_GUIDE in message
 
 
-def ssh_field_error(provider, fields):
+def render_error(*args, **kwargs):
     with pytest.raises(CalledProcessError) as error:
-        helm_template(git_server_values(provider, fields))
+        helm_template(git_server_values(*args, **kwargs))
     return error.value.stderr.decode()
+
+
+SECRET_REF = "    secretRef:\n      name: ci-git"
+URL_REQUIRED = (
+    "GitServer requires url, for example https://git.example.com or https://git.example.com:8443. "
+    f"See the upgrade guide: {UPGRADE_GUIDE}"
+)
+
+
+@pytest.mark.parametrize("address", ["", "url:", 'url: ""'])
+def test_git_server_without_a_url_fails_the_render(address):
+    message = render_error("gitlab", SECRET_REF, address=address)
+
+    assert f"gitServers.my-server: a GitLab {URL_REQUIRED}" in message
+
+
+@pytest.mark.parametrize("url", ["", "url: https://git.example.com\n    "])
+@pytest.mark.parametrize("fields, names", [
+    ("host: git.example.com", "host"),
+    ("httpsPort: 443", "httpsPort"),
+    ("httpsPort: 8443\n    host: git.example.com", "host, httpsPort"),
+])
+def test_git_server_with_an_old_address_field_fails_the_render(url, fields, names):
+    message = render_error("gitlab", SECRET_REF, address=url + fields)
+
+    assert f"gitServers.my-server: url replaces host and httpsPort: remove {names}. A GitLab {URL_REQUIRED}" in message
 
 
 @pytest.mark.parametrize("field", ["nameSshKeySecret: ci-git", "gitUser: git", "sshPort: 22"])
 @pytest.mark.parametrize("provider, title", PROVIDERS)
 def test_git_server_with_an_ssh_field_fails_the_render(provider, title, field):
-    message = ssh_field_error(provider, f"    secretRef:\n      name: ci-git\n    {field}")
+    message = render_error(provider, f"{SECRET_REF}\n    {field}")
 
     assert (
         f"gitServers.my-server: SSH is not supported: remove {field.split(':')[0]}. "
@@ -99,7 +135,7 @@ def test_git_server_with_an_ssh_field_fails_the_render(provider, title, field):
 
 
 def test_ssh_git_server_error_names_each_field_to_remove():
-    message = ssh_field_error(
+    message = render_error(
         "gitlab", "    sshPort: 0\n    gitUser: git\n    nameSshKeySecret: ci-git"
     )
 

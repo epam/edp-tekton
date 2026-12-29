@@ -177,7 +177,7 @@ global:
 gitServers:
   my-github:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: ci-github-app
     annotations:
@@ -207,7 +207,7 @@ global:
 gitServers:
   my-github:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: ci-github-app
     webhook:

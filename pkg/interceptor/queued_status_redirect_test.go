@@ -16,19 +16,21 @@ import (
 )
 
 func TestEDPInterceptor_PostQueuedCommitStatus_RedirectIsAnError(t *testing.T) {
-	for gitProvider, apiHost := range map[string]string{
-		codebaseApi.GitProviderGithub:    "git.example.com",
-		codebaseApi.GitProviderGitlab:    "git.example.com",
-		codebaseApi.GitProviderBitbucket: "api.bitbucket.org",
-	} {
+	tests := map[string]struct{ apiURL, host string }{
+		codebaseApi.GitProviderGithub:    {"https://git.example.com/api/v3", "git.example.com"},
+		codebaseApi.GitProviderGitlab:    {"https://git.example.com", "git.example.com"},
+		codebaseApi.GitProviderBitbucket: {"https://api.bitbucket.org/2.0", "api.bitbucket.org"},
+	}
+
+	for gitProvider, tt := range tests {
 		t.Run(gitProvider, func(t *testing.T) {
 			i := &EDPInterceptor{statusSetterFactory: provider.NewCommitStatusSetter}
 
-			testtransport.AssertRefusesRedirectedWrite(t, apiHost, http.MethodPost, "[]", extensionTestToken, func() error {
+			testtransport.AssertRefusesRedirectedWrite(t, tt.host, http.MethodPost, "[]", extensionTestToken, func() error {
 				return i.postQueuedCommitStatus(context.Background(), zap.NewNop().Sugar(), &event_processor.EventInfo{
 					RepoPath: "/org/repo",
 					GitServer: &gitserver.Info{
-						Provider: gitProvider, Host: "git.example.com", Token: extensionTestToken,
+						Provider: gitProvider, APIURL: tt.apiURL, Token: extensionTestToken,
 					},
 					PullRequest: &event_processor.PullRequest{HeadSha: "abc123"},
 				})

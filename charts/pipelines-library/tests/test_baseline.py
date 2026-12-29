@@ -44,7 +44,7 @@ global:
 gitServers:
   my-gitlab:
     gitProvider: gitlab
-    host: gitlab.com
+    url: https://gitlab.com
     secretRef:
       name: ci-gitlab
     quickLink:
@@ -95,7 +95,7 @@ global:
 gitServers:
   my-github:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: ci-github-app
     quickLink:
@@ -146,7 +146,7 @@ global:
 gitServers:
   my-gerrit:
     gitProvider: gerrit
-    host: gerrit.com
+    url: https://gerrit.com
     secretRef:
       name: ci-gerrit
     quickLink:
@@ -230,7 +230,7 @@ global:
 gitServers:
   my-github:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: ci-github-app
     quickLink:
@@ -275,7 +275,7 @@ global:
 gitServers:
   my-gitlab:
     gitProvider: gitlab
-    host: gitlab.com
+    url: https://gitlab.com
     secretRef:
       name: ci-gitlab
     quickLink:
@@ -320,7 +320,7 @@ global:
 gitServers:
   my-gerrit:
     gitProvider: gerrit
-    host: gerrit.com
+    url: https://gerrit.com
     secretRef:
       name: ci-gerrit
     quickLink:
@@ -367,7 +367,7 @@ global:
 gitServers:
   my-github:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: ci-github-app
     quickLink:

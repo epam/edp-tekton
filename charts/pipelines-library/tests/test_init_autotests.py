@@ -38,7 +38,7 @@ print(os.environ["TKN_STDOUT"])
 # Output of `tkn pipeline start`: the script reads the run name from it.
 STARTED = "tkn pipelinerun logs autotests-gradle-run-abc12 -f"
 
-# pkg/gitserver has the same URL rule: its test runs the same cases.
+# pkg/gitserver builds the same URL: its test runs the same cases.
 CLONE_URL_CASES = json.loads(Path("./pkg/gitserver/testdata/clone_url.json").read_text())
 
 
@@ -49,14 +49,8 @@ def script():
     return step["script"]
 
 
-def https_git_server(secret_name="team-a-app", host="git.example.com", **spec):
-    return {"gitHost": host, "gitProvider": "gitlab", "gitUser": "git", "httpsPort": 443,
-            "secretRef": {"name": secret_name}, **spec}
-
-
-def ssh_git_server(**spec):
-    return {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "git", "httpsPort": 443,
-            "sshPort": 2222, "nameSshKeySecret": "ci-gitlab", **spec}
+def https_git_server(secret_name="team-a-app", url="https://git.example.com"):
+    return {"url": url, "gitProvider": "gitlab", "secretRef": {"name": secret_name}}
 
 
 def run_init_autotests(tmp_path, script, *git_servers, gate=None, git_url_path="/org/autotests",
@@ -120,34 +114,54 @@ def source_and_creds(run):
     return run["git-source-url"], run["git-creds"]
 
 
-@pytest.mark.parametrize("case", CLONE_URL_CASES, ids=lambda case: case["name"])
+@pytest.mark.parametrize("case", [case for case in CLONE_URL_CASES if "cloneUrl" in case], ids=lambda case: case["name"])
 def test_clone_url_and_secret_follow_the_git_server(tmp_path, script, case):
     (run,) = started_runs(tmp_path, script, case["gitServer"], git_url_path=case["gitUrlPath"])
 
     assert source_and_creds(run) == (case["cloneUrl"], "name=git-creds,secret=ci-git-server")
 
 
+@pytest.mark.parametrize("case", [case for case in CLONE_URL_CASES if "error" in case], ids=lambda case: case["name"])
+def test_refused_git_server_starts_no_run(tmp_path, script, case):
+    result, calls = run_init_autotests(tmp_path, script, https_git_server(), case["gitServer"])
+
+    assert result.returncode == 1
+    assert calls == []
+    assert "GitServer server-1" in result.stdout
+    assert case["error"] in result.stdout
+    assert "see the GitServer status" in result.stdout
+    assert "Traceback" not in result.stdout
+
+
+def test_a_refused_url_is_not_in_the_log(tmp_path, script):
+    result, calls = run_init_autotests(
+        tmp_path, script, https_git_server(url="http://bot:s3cret@git.example.com"),
+    )
+
+    assert result.returncode == 1
+    assert calls == []
+    assert "s3cret" not in result.stdout
+
+
 def test_each_autotest_follows_its_own_git_server(tmp_path, script):
-    runs = started_runs(tmp_path, script, https_git_server(), ssh_git_server())
+    runs = started_runs(
+        tmp_path, script, https_git_server(), https_git_server("ci-gitlab", "https://gitlab.example.com:8443"),
+    )
 
     assert [source_and_creds(run) for run in runs] == [
         ("https://git.example.com/org/autotests.git", "name=git-creds,secret=team-a-app"),
-        ("ssh://git@git.example.com:2222/org/autotests", "name=git-creds,secret=ci-gitlab"),
+        ("https://gitlab.example.com:8443/org/autotests.git", "name=git-creds,secret=ci-gitlab"),
     ]
 
 
-@pytest.mark.parametrize("git_server, url, secret", [
-    (https_git_server(), "https://git.example.com/org/autotests.git", "team-a-app"),
-    (ssh_git_server(), "ssh://git@git.example.com:2222/org/autotests", "ci-gitlab"),
-])
-def test_arguments_of_the_started_run(tmp_path, script, git_server, url, secret):
-    _, calls = run_init_autotests(tmp_path, script, git_server)
+def test_arguments_of_the_started_run(tmp_path, script):
+    _, calls = run_init_autotests(tmp_path, script, https_git_server())
 
     assert calls == [[
         "pipeline", "start", "autotests-gradle",
         "--use-param-defaults",
         "--serviceaccount", "tekton-unprivileged",
-        "-p", f"git-source-url={url}",
+        "-p", "git-source-url=https://git.example.com/org/autotests.git",
         "-p", "git-source-revision=main",
         "-p", "stage-name=dev",
         "-p", "cd-pipeline-name=flow",
@@ -158,7 +172,7 @@ def test_arguments_of_the_started_run(tmp_path, script, git_server, url, secret)
         "--labels", '"app.edp.epam.com/codebase=autotests-0"',
         "--labels", '"app.edp.epam.com/branch=main"',
         "--labels", '"app.edp.epam.com/parentPipelineRun=parent"',
-        "--workspace", f"name=git-creds,secret={secret}",
+        "--workspace", "name=git-creds,secret=team-a-app",
         "--workspace", "name=shared-workspace,volumeClaimTemplateFile=/var/configmap/volumeclaimtemplate.yaml",
     ]]
     assert (tmp_path / "pipelines").read_text().split() == ["autotests-gradle-run-abc12"]
@@ -173,7 +187,7 @@ def test_arguments_of_the_started_run(tmp_path, script, git_server, url, secret)
     "a\ntouch pwned", "a 'b' \"c\" > pwned", "a -p stage-name=prod",
 ])
 def test_shell_metacharacters_are_passed_as_data(tmp_path, script, field, param, prefix, value):
-    (run,) = started_runs(tmp_path, script, ssh_git_server(), gate={field: value})
+    (run,) = started_runs(tmp_path, script, https_git_server(), gate={field: value})
 
     assert run[param] == prefix + value
     assert run["stage-name"] == "dev"
@@ -185,7 +199,7 @@ def test_shell_metacharacters_are_passed_as_data(tmp_path, script, field, param,
     'main","app.edp.epam.com/codebase=other',
 ])
 def test_a_branch_name_does_not_add_a_label(tmp_path, script, branch):
-    (run,) = started_runs(tmp_path, script, ssh_git_server(), gate={"branchName": branch})
+    (run,) = started_runs(tmp_path, script, https_git_server(), gate={"branchName": branch})
 
     assert run["labels"] == [
         "app.edp.epam.com/pipeline=flow",
@@ -197,14 +211,14 @@ def test_a_branch_name_does_not_add_a_label(tmp_path, script, branch):
 
 
 def test_a_quote_in_a_branch_name_is_a_quoted_csv_field(tmp_path, script):
-    _, (args,) = run_init_autotests(tmp_path, script, ssh_git_server(), gate={"branchName": '"'})
+    _, (args,) = run_init_autotests(tmp_path, script, https_git_server(), gate={"branchName": '"'})
 
     assert '"app.edp.epam.com/branch="""' in args
 
 
 def test_failed_start_ends_the_step_with_the_tkn_error(tmp_path, script):
     result, calls = run_init_autotests(
-        tmp_path, script, ssh_git_server(), ssh_git_server(),
+        tmp_path, script, https_git_server(), https_git_server(),
         tkn_error="Error: Pipeline name autotests-gradle does not exist",
     )
 
@@ -216,7 +230,7 @@ def test_failed_start_ends_the_step_with_the_tkn_error(tmp_path, script):
 
 
 def test_start_without_a_run_name_ends_the_step_with_the_tkn_output(tmp_path, script):
-    result, _ = run_init_autotests(tmp_path, script, ssh_git_server(), tkn_stdout="unexpected output")
+    result, _ = run_init_autotests(tmp_path, script, https_git_server(), tkn_stdout="unexpected output")
 
     assert result.returncode == 1
     assert "unexpected output" in result.stdout

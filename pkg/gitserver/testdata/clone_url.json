@@ -1,98 +1,92 @@
 [
   {
-    "name": "HTTPS with the default port",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "httpsPort": 443, "secretRef": {"name": "ci-git-server"}},
+    "name": "GitHub",
+    "gitServer": {"url": "https://github.com", "gitProvider": "github", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "https://git.example.com/Org/My-App.git"
+    "cloneUrl": "https://github.com/Org/My-App.git"
   },
   {
-    "name": "HTTPS with another port",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "httpsPort": 8443, "secretRef": {"name": "ci-git-server"}},
+    "name": "GitLab on a port",
+    "gitServer": {"url": "https://git.example.com:8443", "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "/Org/My-App",
     "cloneUrl": "https://git.example.com:8443/Org/My-App.git"
   },
   {
-    "name": "HTTPS with port 0",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "httpsPort": 0, "secretRef": {"name": "ci-git-server"}},
-    "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "https://git.example.com/Org/My-App.git"
-  },
-  {
-    "name": "HTTPS without a port",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
-    "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "https://git.example.com/Org/My-App.git"
-  },
-  {
-    "name": "HTTPS ignores the SSH user and port",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "ci", "sshPort": 2222, "httpsPort": 443, "secretRef": {"name": "ci-git-server"}},
-    "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "https://git.example.com/Org/My-App.git"
-  },
-  {
-    "name": "HTTPS to Bitbucket Cloud",
-    "gitServer": {"gitHost": "bitbucket.org", "gitProvider": "bitbucket", "httpsPort": 443, "secretRef": {"name": "ci-git-server"}},
+    "name": "Bitbucket",
+    "gitServer": {"url": "https://bitbucket.org", "gitProvider": "bitbucket", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "/Org/My-App",
     "cloneUrl": "https://bitbucket.org/Org/My-App.git"
   },
   {
-    "name": "HTTPS with a path without the leading slash",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "httpsPort": 443, "secretRef": {"name": "ci-git-server"}},
+    "name": "Gerrit",
+    "gitServer": {"url": "https://gerrit.example.com", "gitProvider": "gerrit", "secretRef": {"name": "ci-git-server"}},
+    "gitUrlPath": "/Org/My-App",
+    "cloneUrl": "https://gerrit.example.com/Org/My-App.git"
+  },
+  {
+    "name": "The fields of 3.17 are ignored",
+    "gitServer": {"url": "https://git.example.com", "gitHost": "old.example.com", "httpsPort": 8443, "gitUser": "ci", "sshPort": 2222, "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
+    "gitUrlPath": "/Org/My-App",
+    "cloneUrl": "https://git.example.com/Org/My-App.git"
+  },
+  {
+    "name": "Path without the leading slash",
+    "gitServer": {"url": "https://git.example.com", "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "Org/My-App",
     "cloneUrl": "https://git.example.com/Org/My-App.git"
   },
   {
-    "name": "HTTPS with two leading slashes",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "httpsPort": 443, "secretRef": {"name": "ci-git-server"}},
+    "name": "Path with two leading slashes",
+    "gitServer": {"url": "https://git.example.com", "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "//Org/My-App",
     "cloneUrl": "https://git.example.com//Org/My-App.git"
   },
   {
-    "name": "SSH with a user and a port",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "ci", "sshPort": 2222, "httpsPort": 8443, "nameSshKeySecret": "ci-git-server"},
+    "name": "No secretRef",
+    "gitServer": {"url": "https://git.example.com", "gitProvider": "gitlab"},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "ssh://ci@git.example.com:2222/Org/My-App"
+    "error": "has no secretRef: set spec.secretRef.name"
   },
   {
-    "name": "SSH with an empty user",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "", "sshPort": 2222, "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
+    "name": "No secretRef, Gerrit",
+    "gitServer": {"url": "https://gerrit.example.com", "gitProvider": "gerrit"},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "ssh://git.example.com:2222/Org/My-App"
+    "error": "has no secretRef: set spec.secretRef.name"
   },
   {
-    "name": "SSH without a user",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "sshPort": 2222, "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
+    "name": "Empty name in secretRef",
+    "gitServer": {"url": "https://git.example.com", "gitProvider": "gitlab", "secretRef": {"name": ""}},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "ssh://git.example.com:2222/Org/My-App"
+    "error": "has no secretRef: set spec.secretRef.name"
   },
   {
-    "name": "SSH with port 0",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "git", "sshPort": 0, "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
+    "name": "Only the fields of 3.17",
+    "gitServer": {"gitHost": "git.example.com", "httpsPort": 443, "gitUser": "git", "sshPort": 22, "nameSshKeySecret": "ci-git-server", "gitProvider": "gitlab"},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "ssh://git@git.example.com/Org/My-App"
+    "error": "has no secretRef: set spec.secretRef.name"
   },
   {
-    "name": "SSH without a port",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "git", "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
+    "name": "No url",
+    "gitServer": {"gitHost": "git.example.com", "httpsPort": 443, "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "ssh://git@git.example.com/Org/My-App"
+    "error": "has no url: set spec.url"
   },
   {
-    "name": "SSH to Bitbucket Cloud",
-    "gitServer": {"gitHost": "Bitbucket.org", "gitProvider": "bitbucket", "gitUser": "git", "sshPort": 22, "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
+    "name": "Empty url, Gerrit",
+    "gitServer": {"url": "", "gitProvider": "gerrit", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "ssh://git@ssh.bitbucket.org:22/Org/My-App"
+    "error": "has no url: set spec.url"
   },
   {
-    "name": "SSH with a path without the leading slash",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "git", "sshPort": 22, "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
-    "gitUrlPath": "Org/My-App",
-    "cloneUrl": "ssh://git@git.example.com:22/Org/My-App"
+    "name": "http",
+    "gitServer": {"url": "http://git.example.com", "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
+    "gitUrlPath": "/Org/My-App",
+    "error": "spec.url must be https://host or https://host:port"
   },
   {
-    "name": "SSH with two leading slashes",
-    "gitServer": {"gitHost": "git.example.com", "gitProvider": "gitlab", "gitUser": "git", "sshPort": 22, "httpsPort": 443, "nameSshKeySecret": "ci-git-server"},
-    "gitUrlPath": "//Org/My-App",
-    "cloneUrl": "ssh://git@git.example.com:22//Org/My-App"
+    "name": "ssh",
+    "gitServer": {"url": "ssh://git@git.example.com", "gitProvider": "gerrit", "secretRef": {"name": "ci-git-server"}},
+    "gitUrlPath": "/Org/My-App",
+    "error": "spec.url must be https://host or https://host:port"
   }
 ]

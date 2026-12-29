@@ -18,13 +18,13 @@ import (
 
 type EventProcessor struct {
 	resolver     *gitserver.Resolver
-	gitHubClient func(host, token string) (*github.Client, error)
+	gitHubClient func(apiURL, token string) (*github.Client, error)
 }
 
 type EventProcessorOptions struct {
 	Logger *zap.SugaredLogger
 	// Default: githubapi.NewClient.
-	GitHubClient func(host, token string) (*github.Client, error)
+	GitHubClient func(apiURL, token string) (*github.Client, error)
 }
 
 func NewEventProcessor(
@@ -98,7 +98,7 @@ func (p *EventProcessor) processMergeEvent(
 		return nil, fmt.Errorf("failed to resolve repository %s for GitHub PullRequestEvent: %w", repoPath, err)
 	}
 
-	client, err := p.gitHubClient(resolution.GitServer.Host, resolution.GitServer.Token)
+	client, err := p.gitHubClient(resolution.GitServer.APIURL, resolution.GitServer.Token)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create GitHub client: %w", err)
 	}
@@ -162,7 +162,7 @@ func (p *EventProcessor) processCommentEvent(
 		}, nil
 	}
 
-	client, err := p.gitHubClient(resolution.GitServer.Host, resolution.GitServer.Token)
+	client, err := p.gitHubClient(resolution.GitServer.APIURL, resolution.GitServer.Token)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create GitHub client: %w", err)
 	}

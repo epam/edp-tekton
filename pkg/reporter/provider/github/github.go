@@ -20,8 +20,8 @@ type Provider struct {
 	client *github.Client
 }
 
-func New(host, token string) (*Provider, error) {
-	client, err := githubapi.NewClient(host, token)
+func New(apiURL, token string) (*Provider, error) {
+	client, err := githubapi.NewClient(apiURL, token)
 	if err != nil {
 		return nil, err
 	}

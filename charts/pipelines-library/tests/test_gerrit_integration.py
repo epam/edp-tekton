@@ -29,7 +29,7 @@ global:
 gitServers:
   my-gerrit:
     gitProvider: gerrit
-    host: gerrit.com
+    url: https://gerrit.com
     secretRef:
       name: ci-gerrit
     quickLink:
@@ -68,9 +68,8 @@ gitServers:
 
     gitserver = r["gitserver"]["my-gerrit"]["spec"]
 
-    assert "gerrit.com" == gitserver["gitHost"]
+    assert "https://gerrit.com" == gitserver["url"]
     assert "gerrit" == gitserver["gitProvider"]
-    assert 443 == gitserver["httpsPort"]
     assert {"name": "ci-gerrit"} == gitserver["secretRef"]
 
     guicklink = r["quicklink"]["my-gerrit"]["spec"]

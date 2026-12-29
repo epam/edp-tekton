@@ -15,16 +15,13 @@ import (
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
-	"github.com/epam/edp-codebase-operator/v2/pkg/util"
 
 	"github.com/epam/edp-tekton/pkg/gitserver/signature"
 )
 
 const (
 	tokenSecretField   = "token"
-	webhookSecretField = util.GitServerSecretWebhookSecretField
-
-	defaultHTTPSPort = 443
+	webhookSecretField = "secretString"
 )
 
 type Webhook struct {
@@ -39,12 +36,11 @@ type Info struct {
 	Name string
 	// Provider is one of the codebaseApi.GitProvider* constants (github, gitlab, bitbucket, gerrit).
 	Provider string
-	// Host is the HTTPS host of the git server, e.g. github.com or git.example.com:8443.
-	// The port is present only when httpsPort is set and is not 443.
-	Host string
-	// SecretName is the name of the GitServer secret: secretRef or nameSshKeySecret, whichever is set.
+	// APIURL has no API path for GitLab and Gerrit: the caller adds it.
+	APIURL string
+	// SecretName is the name in secretRef.
 	SecretName string
-	// CloneURL is the URL of the resolved repository: HTTPS with secretRef, SSH with nameSshKeySecret.
+	// CloneURL is the HTTPS URL of the resolved repository.
 	CloneURL string
 	// Token is the API token of the GitServer secret, without white space around it. Empty for Gerrit.
 	Token       string
@@ -131,14 +127,27 @@ func (r *Resolver) resolve(
 		)
 	}
 
-	secretName, mode := gitServer.GetSecretNameAndMode()
+	secretName, err := gitServer.GetSecretName()
+	if err != nil {
+		return nil, err
+	}
+
+	apiURL, err := gitServer.GetAPIURL()
+	if err != nil {
+		return nil, fmt.Errorf("%w, see the GitServer status", err)
+	}
+
+	cloneURL, err := gitServer.GetHTTPSRepositoryURL(codebase.Spec.GitUrlPath)
+	if err != nil {
+		return nil, fmt.Errorf("%w, see the GitServer status", err)
+	}
 
 	info := &Info{
 		Name:        gitServer.Name,
 		Provider:    gitServer.Spec.GitProvider,
-		Host:        httpsHost(gitServer),
+		APIURL:      apiURL,
 		SecretName:  secretName,
-		CloneURL:    cloneURL(gitServer, mode, codebase.Spec.GitUrlPath),
+		CloneURL:    cloneURL,
 		Annotations: gitServer.Annotations,
 	}
 
@@ -167,38 +176,4 @@ func (r *Resolver) resolve(
 	}
 
 	return &Resolution{Codebase: codebase, GitServer: info}, nil
-}
-
-// httpsHost returns host[:port] with the port rule of GitServer.GetHTTPSRepositoryURL.
-func httpsHost(gitServer *codebaseApi.GitServer) string {
-	port := gitServer.Spec.HttpsPort
-	if port == 0 || port == defaultHTTPSPort {
-		return gitServer.Spec.GitHost
-	}
-
-	return fmt.Sprintf("%s:%d", gitServer.Spec.GitHost, port)
-}
-
-func cloneURL(gitServer *codebaseApi.GitServer, mode codebaseApi.GitServerMode, gitURLPath string) string {
-	if mode == codebaseApi.GitServerModeHTTPS {
-		return gitServer.GetHTTPSRepositoryURL(gitURLPath)
-	}
-
-	return sshRepositoryURL(gitServer, gitURLPath)
-}
-
-// sshRepositoryURL returns ssh://[user@]host[:port]/path.
-// Bitbucket Cloud SSH endpoint: ssh.bitbucket.org.
-func sshRepositoryURL(gitServer *codebaseApi.GitServer, gitURLPath string) string {
-	host := util.SSHHost(gitServer.Spec.GitProvider, gitServer.Spec.GitHost)
-
-	if gitServer.Spec.SshPort != 0 {
-		host = fmt.Sprintf("%s:%d", host, gitServer.Spec.SshPort)
-	}
-
-	if gitServer.Spec.GitUser != "" {
-		host = gitServer.Spec.GitUser + "@" + host
-	}
-
-	return fmt.Sprintf("ssh://%s/%s", host, strings.TrimPrefix(gitURLPath, "/"))
 }

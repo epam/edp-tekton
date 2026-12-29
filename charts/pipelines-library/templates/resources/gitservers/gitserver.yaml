@@ -2,15 +2,15 @@
 {{- if has $server.gitProvider $.Values.global.gitProviders }}
 {{- $title := get (dict "github" "GitHub" "gitlab" "GitLab" "gerrit" "Gerrit" "bitbucket" "Bitbucket") $server.gitProvider }}
 {{- $guide := "See the upgrade guide: https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18" }}
-{{- $sshFields := list }}
-{{- range list "nameSshKeySecret" "gitUser" "sshPort" }}
-{{- /* A values overlay removes a field with null. */}}
-{{- if not (kindIs "invalid" (index $server .)) }}
-{{- $sshFields = append $sshFields . }}
+{{- $urlRequired := printf "%s GitServer requires url, for example https://git.example.com or https://git.example.com:8443. %s" $title $guide }}
+{{- with include "edp-tekton.setKeys" (list $server "nameSshKeySecret" "gitUser" "sshPort") }}
+{{- fail (printf "gitServers.%s: SSH is not supported: remove %s. A %s GitServer requires secretRef.name. %s" $name . $title $guide) }}
 {{- end }}
+{{- with include "edp-tekton.setKeys" (list $server "host" "httpsPort") }}
+{{- fail (printf "gitServers.%s: url replaces host and httpsPort: remove %s. A %s" $name . $urlRequired) }}
 {{- end }}
-{{- if $sshFields }}
-{{- fail (printf "gitServers.%s: SSH is not supported: remove %s. A %s GitServer requires secretRef.name. %s" $name (join ", " $sshFields) $title $guide) }}
+{{- if not $server.url }}
+{{- fail (printf "gitServers.%s: a %s" $name $urlRequired) }}
 {{- end }}
 {{- if not ($server.secretRef | default dict).name }}
 {{- fail (printf "gitServers.%s: a %s GitServer requires secretRef.name. %s" $name $title $guide) }}
@@ -26,9 +26,8 @@ metadata:
   labels:
     {{- include "edp-tekton.labels" $ | nindent 4 }}
 spec:
-  gitHost: {{ $server.host }}
+  url: {{ $server.url | quote }}
   gitProvider: {{ $server.gitProvider }}
-  httpsPort: {{ dig "httpsPort" "443" $server }}
   secretRef:
     name: {{ $server.secretRef.name }}
   skipWebhookSSLVerification: {{ $server.webhook.skipWebhookSSLVerification }}

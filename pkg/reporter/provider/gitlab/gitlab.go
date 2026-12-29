@@ -31,10 +31,10 @@ type Provider struct {
 }
 
 // Transient API failures are retried per the shared retry policy.
-func New(host, token string) *Provider {
+func New(serverURL, token string) *Provider {
 	client := retry.ConfigureResty(resty.New().
 		SetTransport(&redirect.Guard{}).
-		SetBaseURL(fmt.Sprintf("https://%s/api/v4", host)).
+		SetBaseURL(serverURL + "/api/v4").
 		SetAuthToken(token))
 
 	return &Provider{client: client}

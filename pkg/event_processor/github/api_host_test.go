@@ -23,14 +23,13 @@ func TestGitHubEventProcessor_Process_APIHost(t *testing.T) {
 	require.NoError(t, corev1.AddToScheme(scheme))
 
 	hosts := []struct {
-		name      string
-		gitHost   string
-		httpsPort int32
-		wantAPI   string
+		name    string
+		url     string
+		wantAPI string
 	}{
-		{"github.com", "github.com", 443, "https://api.github.com"},
-		{"GitHub Enterprise Server", "ghe.example.com", 443, "https://ghe.example.com/api/v3"},
-		{"GitHub Enterprise Server with a port", "ghe.example.com", 8443, "https://ghe.example.com:8443/api/v3"},
+		{"github.com", "https://github.com", "https://api.github.com"},
+		{"GitHub Enterprise Server", "https://ghe.example.com", "https://ghe.example.com/api/v3"},
+		{"GitHub Enterprise Server with a port", "https://ghe.example.com:8443", "https://ghe.example.com:8443/api/v3"},
 	}
 
 	events := []struct {
@@ -70,8 +69,7 @@ func TestGitHubEventProcessor_Process_APIHost(t *testing.T) {
 				objects := createTestKubeObjects()
 				for _, object := range objects {
 					if gitServer, ok := object.(*codebaseApi.GitServer); ok {
-						gitServer.Spec.GitHost = host.gitHost
-						gitServer.Spec.HttpsPort = host.httpsPort
+						gitServer.Spec.URL = host.url
 					}
 				}
 
@@ -86,7 +84,7 @@ func TestGitHubEventProcessor_Process_APIHost(t *testing.T) {
 				want := make([]testtransport.Request, 0, len(event.wantPaths))
 				for _, path := range event.wantPaths {
 					want = append(want, testtransport.Request{
-						Method: "GET", URL: host.wantAPI + path, Authorization: "Bearer ssh-privatekey",
+						Method: "GET", URL: host.wantAPI + path, Authorization: "Bearer gh-token",
 					})
 				}
 

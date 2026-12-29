@@ -30,7 +30,7 @@ import (
 )
 
 // ProviderFactory builds a git provider client; injectable for tests.
-type ProviderFactory func(gitProvider, host, token string) (types.Provider, error)
+type ProviderFactory func(gitProvider, apiURL, token string) (types.Provider, error)
 
 // PipelineRunReconciler publishes finished review PipelineRun results to pull requests.
 type PipelineRunReconciler struct {
@@ -238,7 +238,7 @@ func (r *PipelineRunReconciler) report(ctx context.Context, pipelineRun *tektonp
 		return permanent(err)
 	}
 
-	gitProvider, err := r.newProvider(gitInfo.Provider, gitInfo.Host, gitInfo.Token)
+	gitProvider, err := r.newProvider(gitInfo.Provider, gitInfo.APIURL, gitInfo.Token)
 	if err != nil {
 		return permanent(err)
 	}

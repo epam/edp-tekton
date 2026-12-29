@@ -89,6 +89,19 @@ spec:
 
         autotests = json.loads(subprocess.check_output(["kubectl", "get", "stages.v2.edp.epam.com", cdPipelineName + "-" + stage, "-o=jsonpath='{.spec}'"]).decode("utf-8").strip("'"))
 
+        def secret_and_url(name, git_server):
+            secret = (git_server.get("secretRef") or {}).get("name")
+            if not secret:
+                sys.exit(f"GitServer {name} has no secretRef: set spec.secretRef.name, see the GitServer status")
+            url = git_server.get("url")
+            if not url:
+                sys.exit(f"GitServer {name} has no url: set spec.url, for example https://git.example.com "
+                         "or https://git.example.com:8443, see the GitServer status")
+            # The GitServer CRD owns the full rule. This check keeps the token off a connection without TLS.
+            if not url.startswith("https://"):
+                sys.exit(f"GitServer {name}: spec.url must be https://host or https://host:port, see the GitServer status")
+            return secret, url
+
         for element in autotests["qualityGates"]:
             if element["qualityGateType"] == "autotests":
               autotestGitServer = subprocess.check_output(["kubectl", "get", "codebase", element["autotestName"], "-o=jsonpath='{.spec.gitServer}'"]).decode("utf-8").strip("'")
@@ -97,24 +110,9 @@ spec:
               autotestsBranch.append(element["branchName"])
               autotestsStep.append(f"{cdPipelineName}-{stage}-{element['stepName']}")
               autotest = json.loads(subprocess.check_output(["kubectl", "get", "codebase", element["autotestName"], "-o=jsonpath='{.spec}'"]).decode("utf-8").strip("'"))
-              gitHost = gitserver['gitHost']
+              gitSecret[element["autotestName"]], gitServerUrl = secret_and_url(autotestGitServer, gitserver)
               gitUrlPath = re.sub("^/", "", autotest['gitUrlPath'])
-              # A GitServer has exactly one of secretRef (HTTPS) and nameSshKeySecret (SSH).
-              if gitserver.get('secretRef'):
-                  if gitserver.get('httpsPort') not in (None, 0, 443):
-                      gitHost += ":" + str(gitserver['httpsPort'])
-                  gitAutotestUrl.append("https://" + gitHost + "/" + gitUrlPath + ".git")
-                  gitSecret[element["autotestName"]] = gitserver['secretRef']['name']
-              else:
-                  # Bitbucket Cloud SSH endpoint: ssh.bitbucket.org.
-                  if gitserver.get('gitProvider') == "bitbucket" and gitHost.lower() == "bitbucket.org":
-                      gitHost = "ssh.bitbucket.org"
-                  if gitserver.get('sshPort'):
-                      gitHost += ":" + str(gitserver['sshPort'])
-                  if gitserver.get('gitUser'):
-                      gitHost = gitserver['gitUser'] + "@" + gitHost
-                  gitAutotestUrl.append("ssh://" + gitHost + "/" + gitUrlPath)
-                  gitSecret[element["autotestName"]] = gitserver['nameSshKeySecret']
+              gitAutotestUrl.append(gitServerUrl + "/" + gitUrlPath + ".git")
               autotestBuildTool.append(autotest["buildTool"])
               autotestFramework.append(autotest["framework"])
 

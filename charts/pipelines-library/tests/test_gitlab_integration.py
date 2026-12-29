@@ -10,7 +10,7 @@ global:
 gitServers:
   my-gitlab:
     gitProvider: gitlab
-    host: gitlab.com
+    url: https://gitlab.com
     secretRef:
       name: ci-gitlab
     quickLink:
@@ -48,9 +48,8 @@ gitServers:
     r = helm_template(config)
 
     gitserver = r["gitserver"]["my-gitlab"]["spec"]
-    assert "gitlab.com" == gitserver["gitHost"]
+    assert "https://gitlab.com" == gitserver["url"]
     assert "gitlab" == gitserver["gitProvider"]
-    assert 443 == gitserver["httpsPort"]
     assert {"name": "ci-gitlab"} == gitserver["secretRef"]
     assert not {"gitUser", "nameSshKeySecret", "sshPort"} & gitserver.keys()
     assert "https://my-custom-ingress-name.example.com" == gitserver["webhookUrl"]

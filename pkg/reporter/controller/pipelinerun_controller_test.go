@@ -136,15 +136,23 @@ func gitObjects() []ctrlClient.Object {
 		&codebaseApi.GitServer{
 			ObjectMeta: metav1.ObjectMeta{Name: "github", Namespace: "krci"},
 			Spec: codebaseApi.GitServerSpec{
-				GitHost:          "github.com",
-				GitProvider:      codebaseApi.GitProviderGithub,
-				NameSshKeySecret: "ci-github",
+				URL:         "https://github.com",
+				GitProvider: codebaseApi.GitProviderGithub,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 			},
 		},
 		&corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Name: "ci-github", Namespace: "krci"},
 			Data:       map[string][]byte{"token": []byte("gh-token")},
 		},
+	}
+}
+
+func setGitProvider(spec *codebaseApi.GitServerSpec, provider string) {
+	spec.GitProvider = provider
+
+	if provider == codebaseApi.GitProviderBitbucket {
+		spec.URL = "https://bitbucket.org"
 	}
 }
 
@@ -218,61 +226,36 @@ func TestReconcilePublishesReportAndMarksPipelineRun(t *testing.T) {
 	assert.Equal(t, "true", updated.Annotations[reporter.ReportedAnnotation])
 }
 
-func TestReconcilePublishesReportForGitServerWithSecretRef(t *testing.T) {
+func TestReconcileRetriesARefusedGitServer(t *testing.T) {
 	t.Parallel()
 
-	objects := []ctrlClient.Object{
-		&codebaseApi.Codebase{
-			ObjectMeta: metav1.ObjectMeta{Name: "my-app", Namespace: "krci"},
-			Spec:       codebaseApi.CodebaseSpec{GitServer: "github"},
-		},
-		&codebaseApi.GitServer{
-			ObjectMeta: metav1.ObjectMeta{Name: "github", Namespace: "krci"},
-			Spec: codebaseApi.GitServerSpec{
-				GitHost:     "github.com",
-				GitProvider: codebaseApi.GitProviderGithub,
-				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github-app"},
-			},
-		},
-		&corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "ci-github-app", Namespace: "krci"},
-			Data:       map[string][]byte{"token": []byte("gh-token")},
-		},
-		newPipelineRun(),
-		newTaskRun(),
-	}
-
-	client := fake.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(objects...).Build()
+	client := fake.NewClientBuilder().WithScheme(newScheme(t)).
+		WithObjects(append(gitObjects(), newPipelineRun(), newTaskRun())...).Build()
 	gitProvider := &fakeProvider{}
+	r := newReconciler(t, client, gitProvider, nil)
 
-	var gotProvider, gotHost, gotToken string
+	gitServer := &codebaseApi.GitServer{}
+	gitServerKey := types.NamespacedName{Namespace: "krci", Name: "github"}
+	require.NoError(t, client.Get(context.Background(), gitServerKey, gitServer))
 
-	r := NewPipelineRunReconciler(
-		client,
-		client,
-		collector.New(client, stubLogFetcher{}),
-		formatter.New(formatter.PortalLinkBuilder{}),
-		func(provider, host, token string) (providerTypes.Provider, error) {
-			gotProvider, gotHost, gotToken = provider, host, token
-
-			return gitProvider, nil
-		},
-		&reporter.Config{TailLines: 100, CommentStrategy: reporter.CommentStrategyUpdate, LogsEnabled: true},
-	)
+	secretRef := gitServer.Spec.SecretRef
+	gitServer.Spec.SecretRef = nil
+	require.NoError(t, client.Update(context.Background(), gitServer))
 
 	_, err := r.Reconcile(context.Background(), reconcileRequest())
+	require.ErrorContains(t, err, "GitServer github has no secretRef")
+	assert.Empty(t, gitProvider.comments)
+
+	pipelineRun := &tektonpipelineApi.PipelineRun{}
+	require.NoError(t, client.Get(context.Background(), reconcileRequest().NamespacedName, pipelineRun))
+	assert.NotContains(t, pipelineRun.Annotations, reporter.ReportedAnnotation)
+
+	gitServer.Spec.SecretRef = secretRef
+	require.NoError(t, client.Update(context.Background(), gitServer))
+
+	_, err = r.Reconcile(context.Background(), reconcileRequest())
 	require.NoError(t, err)
-
-	assert.Equal(t, codebaseApi.GitProviderGithub, gotProvider)
-	assert.Equal(t, "github.com", gotHost)
-	assert.Equal(t, "gh-token", gotToken)
-
-	require.Len(t, gitProvider.comments, 1)
-	assert.NotContains(t, gitProvider.comments[0].Body, "gh-token")
-
-	updated := &tektonpipelineApi.PipelineRun{}
-	require.NoError(t, client.Get(context.Background(), reconcileRequest().NamespacedName, updated))
-	assert.Equal(t, "true", updated.Annotations[reporter.ReportedAnnotation])
+	assert.Len(t, gitProvider.comments, 1)
 }
 
 func TestReconcilePublishesReportWithoutLogsWhenAnnotationDisablesThem(t *testing.T) {

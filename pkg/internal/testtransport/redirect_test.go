@@ -50,6 +50,6 @@ func TestAssertRedirects(t *testing.T) {
 
 func TestAssertProviderRefusesRedirectedWrites(t *testing.T) {
 	AssertProviderRefusesRedirectedWrites(
-		t, gitlab.New("git.example.com", "api-token"), "git.example.com", http.MethodPut,
+		t, gitlab.New("https://git.example.com", "api-token"), "git.example.com", http.MethodPut,
 		`[{"id": 9, "body": "marker"}]`, "api-token")
 }

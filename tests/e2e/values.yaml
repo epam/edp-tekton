@@ -1,7 +1,7 @@
 gitServers:
   my-github:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: ci-github
     quickLink:
@@ -36,7 +36,7 @@ gitServers:
 
   my-gitlab:
     gitProvider: gitlab
-    host: gitlab.com
+    url: https://gitlab.com
     secretRef:
       name: ci-gitlab
     quickLink:
@@ -71,7 +71,7 @@ gitServers:
 
   my-bitbucket:
     gitProvider: bitbucket
-    host: bitbucket.example.com
+    url: https://bitbucket.org
     secretRef:
       name: ci-bitbucket
     quickLink:
@@ -106,7 +106,7 @@ gitServers:
 
   my-gerrit:
     gitProvider: gerrit
-    host: gerrit.example.com
+    url: https://gerrit.example.com
     secretRef:
       name: ci-gerrit
     quickLink:

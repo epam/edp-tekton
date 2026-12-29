@@ -205,7 +205,7 @@ def test_one_trigger_set_serves_several_git_servers(rendered):
 gitServers:
   team-a:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: team-a-app
     webhook:
@@ -218,7 +218,7 @@ gitServers:
       enabled: false
   team-b:
     gitProvider: github
-    host: github.com
+    url: https://github.com
     secretRef:
       name: team-b-app
     webhook:

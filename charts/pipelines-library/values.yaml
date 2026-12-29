@@ -557,11 +557,14 @@ extraGitServerSecretNames: []
 # GitServers configuration section
 # GitServer creation depends on the gitProviders configuration, if gitProvider is not enabled,
 # the GitServer will not be created.
-# Each entry requires secretRef.
+# Each entry requires url and secretRef.
+# url: https://host or https://host:port, for example https://git.example.com:8443.
+# Host in lower case. No port 443, no path, no final slash.
+# quickLink.host: another host for the QuickLink. Default: the QuickLink is url.
 gitServers: {}
 #   my-github:
 #     gitProvider: github
-#     host: github.com
+#     url: https://github.com
 #     # -- Secret with the keys token, username and secretString
 #     secretRef:
 #       name: ci-github-app
@@ -608,7 +611,7 @@ gitServers: {}
 
 #   my-gitlab:
 #     gitProvider: gitlab
-#     host: gitlab.com
+#     url: https://gitlab.com
 #     # -- Secret with the keys token, username and secretString
 #     secretRef:
 #       name: ci-gitlab
@@ -652,10 +655,9 @@ gitServers: {}
 
 #   my-gerrit:
 #     gitProvider: gerrit
-#     host: gerrit.example.com
+#     url: https://gerrit.example.com
 #     quickLink:
 #       enabled: false
-#     httpsPort: 443
 #     # -- Secret with the keys token, username and secretString
 #     secretRef:
 #       name: ci-gerrit
@@ -694,7 +696,7 @@ gitServers: {}
 
 #   my-bitbucket:
 #     gitProvider: bitbucket
-#     host: bitbucket.org
+#     url: https://bitbucket.org
 #     # -- Secret with the keys token (the raw Atlassian API token),
 #     # username (x-bitbucket-api-token-auth) and secretString
 #     secretRef:

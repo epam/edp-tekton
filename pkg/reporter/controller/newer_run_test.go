@@ -54,7 +54,7 @@ func TestReconcileRetryOfOlderRunKeepsReportOfNewerRun(t *testing.T) {
 
 			for _, object := range objects {
 				if gitServer, ok := object.(*codebaseApi.GitServer); ok {
-					gitServer.Spec.GitProvider = provider
+					setGitProvider(&gitServer.Spec, provider)
 				}
 			}
 

@@ -250,7 +250,7 @@ Key `values.yaml` sections in `charts/pipelines-library/`:
 ## Testing Strategy
 
 1. **Unit Tests** (Go test files in /pkg): Test interceptor logic and event processors
-2. **Chart Tests** (pytest): Validate Helm template rendering and pipeline definitions
+2. **Chart Tests** (pytest): Validate Helm template rendering and pipeline definitions. Each run renders its own copy of the chart, with `charts/common-library` of the working tree. Direct run: `.venv/bin/python -m pytest ./charts/pipelines-library/ -n auto`; without this path each xdist worker renders alone. First run in a clone, and after a change of the `krci-cache` version: `make test-chart`, it downloads the subchart
 3. **E2E Tests** (KUTTL): Full integration tests with Kind cluster, per VCS provider
 
 ## Repository Standards

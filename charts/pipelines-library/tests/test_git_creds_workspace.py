@@ -5,6 +5,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from .helpers import chart_dir
+
 HELPERS = [
     "ansible-check-build-common",
     "bitbucket-build-start",
@@ -45,7 +47,7 @@ def bound_workspaces(node):
 
 def render_probe(tmp_path, probe_lines):
     chart = tmp_path / "pipelines-library"
-    shutil.copytree("./charts/pipelines-library", chart)
+    shutil.copytree(chart_dir(), chart)
     header = ["apiVersion: v1", "kind: ConfigMap", "metadata:", "  name: probe", "data:"]
     (chart / "templates" / "probe.yaml").write_text("\n".join(header + probe_lines) + "\n")
     return subprocess.run(
@@ -102,7 +104,7 @@ def test_hack_and_guide_have_no_ssh_creds():
 
 def test_rendered_chart_has_no_ssh_creds():
     result = subprocess.run(
-        ["helm", "template", "release-name", "./charts/pipelines-library"],
+        ["helm", "template", "release-name", str(chart_dir())],
         capture_output=True,
         text=True,
     )

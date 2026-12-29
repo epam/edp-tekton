@@ -6,7 +6,7 @@ import tempfile
 import pytest
 import yaml
 
-from .helpers import helm_template
+from .helpers import chart_dir, helm_template
 
 CHART_DIR = pathlib.Path("charts/pipelines-library")
 
@@ -87,7 +87,7 @@ def render_template(path, config):
         values.write(config)
         values.flush()
         result = subprocess.run(
-            ["helm", "template", "release-name", "-f", values.name, str(CHART_DIR),
+            ["helm", "template", "release-name", "-f", values.name, str(chart_dir()),
              "--namespace=ns", "-s", str(path)],
             capture_output=True,
             text=True,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	codebaseApi "github.com/epam/edp-codebase-operator/v2/api/v1"
@@ -18,7 +19,7 @@ import (
 	providerTypes "github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
 
-func reconcileWithGitServer(t *testing.T, gitProvider string, newProvider ProviderFactory) {
+func reconcileWithGitServer(t *testing.T, gitProvider, token string, newProvider ProviderFactory) {
 	t.Helper()
 
 	objects := append(gitObjects(), newPipelineRun(), newTaskRun())
@@ -27,6 +28,10 @@ func reconcileWithGitServer(t *testing.T, gitProvider string, newProvider Provid
 			gitServer.Spec.GitProvider = gitProvider
 			gitServer.Spec.GitHost = "git.example.com"
 			gitServer.Spec.HttpsPort = 8443
+		}
+
+		if secret, ok := object.(*corev1.Secret); ok {
+			secret.Data["token"] = []byte(token)
 		}
 	}
 
@@ -48,13 +53,31 @@ func reconcileWithGitServer(t *testing.T, gitProvider string, newProvider Provid
 func TestReconcileUsesGitHubEnterpriseHostWithPort(t *testing.T) {
 	recorder := testtransport.Install(t, func(string) string { return `{}` })
 
-	reconcileWithGitServer(t, codebaseApi.GitProviderGithub, provider.New)
+	reconcileWithGitServer(t, codebaseApi.GitProviderGithub, "gh-token", provider.New)
 
 	assert.Equal(t, []testtransport.Request{{
 		Method:        "POST",
 		URL:           "https://git.example.com:8443/api/v3/repos/org/my-app/issues/7/comments",
 		Authorization: "Bearer gh-token",
 	}}, recorder.Requests())
+}
+
+func TestReconcileUsesATokenWithANewline(t *testing.T) {
+	for gitProvider, comments := range map[string]string{
+		codebaseApi.GitProviderGithub:    "https://git.example.com:8443/api/v3/repos/org/my-app/issues/7/comments",
+		codebaseApi.GitProviderGitlab:    "https://git.example.com:8443/api/v4/projects/org%2Fmy-app/merge_requests/7/notes",
+		codebaseApi.GitProviderBitbucket: "https://api.bitbucket.org/2.0/repositories/org/my-app/pullrequests/7/comments",
+	} {
+		t.Run(gitProvider, func(t *testing.T) {
+			recorder := testtransport.Install(t, func(string) string { return `{}` })
+
+			reconcileWithGitServer(t, gitProvider, "gh-token\n", provider.New)
+
+			assert.Equal(t, []testtransport.Request{
+				{Method: "POST", URL: comments, Authorization: "Bearer gh-token"},
+			}, recorder.Requests())
+		})
+	}
 }
 
 func TestReconcilePassesGitLabHostWithPort(t *testing.T) {
@@ -64,11 +87,13 @@ func TestReconcilePassesGitLabHostWithPort(t *testing.T) {
 
 	var gotHost string
 
-	reconcileWithGitServer(t, codebaseApi.GitProviderGitlab, func(_, host, _ string) (providerTypes.Provider, error) {
+	newProvider := func(_, host, _ string) (providerTypes.Provider, error) {
 		gotHost = host
 
 		return gitProvider, nil
-	})
+	}
+
+	reconcileWithGitServer(t, codebaseApi.GitProviderGitlab, "gl-token", newProvider)
 
 	assert.Len(t, gitProvider.comments, 1)
 	assert.Equal(t, "git.example.com:8443", gotHost)

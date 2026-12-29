@@ -1,8 +1,11 @@
 package bitbucket
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -124,5 +127,47 @@ func TestUpsertComment_NextPageOfTheCloudAPI(t *testing.T) {
 				Method: http.MethodGet, URL: tt.next, Authorization: "Bearer api-token",
 			})
 		})
+	}
+}
+
+type failingNextPage struct{}
+
+var errNetwork = errors.New("connection reset by peer")
+
+func (failingNextPage) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Path != "/2.0/repositories/o/r/pullrequests/1/comments" {
+		return nil, errNetwork
+	}
+
+	response := httptest.NewRecorder()
+	_, _ = response.WriteString(`{"next": "https://page-user:page-password@api.bitbucket.org/2.0/page-path?key=page-key"}`)
+
+	return response.Result(), nil
+}
+
+func TestUpsertComment_FailedNextPageNamesTheHostOnly(t *testing.T) {
+	// The test must not be parallel: it replaces http.DefaultTransport and the output of the standard logger.
+	original, output := http.DefaultTransport, log.Writer()
+
+	var logged bytes.Buffer
+
+	http.DefaultTransport = failingNextPage{}
+
+	log.SetOutput(&logged)
+	t.Cleanup(func() {
+		http.DefaultTransport = original
+
+		log.SetOutput(output)
+	})
+
+	err := updateComment(New("api-token"))
+
+	require.ErrorIs(t, err, errNetwork)
+	require.EqualError(t, err,
+		"failed to list Bitbucket comments: Get https://api.bitbucket.org: connection reset by peer")
+	assert.Contains(t, logged.String(), "WARN RESTY Get https://api.bitbucket.org: connection reset by peer, Attempt 1")
+
+	for _, secret := range []string{"page-user", "page-password", "page-path", "page-key", "api-token"} {
+		assert.NotContains(t, logged.String(), secret)
 	}
 }

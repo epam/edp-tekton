@@ -1,9 +1,12 @@
 package redirect
 
 import (
+	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -119,4 +122,68 @@ func TestGuard_RedirectWithoutAddress(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, resp.Body.Close())
 	assert.Equal(t, http.StatusFound, resp.StatusCode)
+}
+
+func TestGuard_RedirectOnTheSameHost(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		method  string
+		status  int
+		refused bool
+	}{
+		{method: http.MethodGet, status: http.StatusMovedPermanently},
+		{method: http.MethodGet, status: http.StatusFound},
+		{method: http.MethodGet, status: http.StatusSeeOther},
+		{method: http.MethodHead, status: http.StatusFound},
+		{method: http.MethodPost, status: http.StatusMovedPermanently, refused: true},
+		{method: http.MethodPost, status: http.StatusFound, refused: true},
+		{method: http.MethodPost, status: http.StatusSeeOther, refused: true},
+		{method: http.MethodPut, status: http.StatusMovedPermanently, refused: true},
+		{method: http.MethodPatch, status: http.StatusFound, refused: true},
+		{method: http.MethodDelete, status: http.StatusSeeOther, refused: true},
+		{method: http.MethodPost, status: http.StatusTemporaryRedirect},
+		{method: http.MethodPut, status: http.StatusPermanentRedirect},
+	}
+
+	for _, tt := range tests {
+		t.Run(fmt.Sprintf("%s %d", tt.method, tt.status), func(t *testing.T) {
+			t.Parallel()
+
+			var requests atomic.Int32
+
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+
+				if r.URL.Path == "/moved" {
+					assert.Equal(t, tt.method, r.Method)
+
+					return
+				}
+
+				http.Redirect(w, r, "/moved?sig=s3cret", tt.status)
+			}))
+			t.Cleanup(server.Close)
+
+			req, err := http.NewRequest(tt.method, server.URL+"/o/app", http.NoBody)
+			require.NoError(t, err)
+
+			resp, err := (&http.Client{Transport: &Guard{Base: server.Client().Transport}}).Do(req)
+
+			if !tt.refused {
+				require.NoError(t, err)
+				require.NoError(t, resp.Body.Close())
+				assert.Equal(t, http.StatusOK, resp.StatusCode)
+				assert.EqualValues(t, 2, requests.Load())
+
+				return
+			}
+
+			require.ErrorIs(t, err, ErrRefused)
+			require.ErrorContains(t, err, fmt.Sprintf(
+				"refused the redirect from %s: status %d changes the %s request to a GET", server.URL, tt.status, tt.method))
+			assert.NotContains(t, err.Error(), "s3cret")
+			assert.EqualValues(t, 1, requests.Load())
+		})
+	}
 }

@@ -59,6 +59,8 @@ spec:
         kind: Task
         name: bitbucket-set-status
       params:
+        - name: BITBUCKET_HOST_URL
+          value: {{ include "bitbucket-api-host" . }}
         - name: REPO_FULL_NAME
           value: $(params.gitfullrepositoryname)
         - name: SHA

@@ -11,7 +11,11 @@ import (
 
 var ErrRefused = errors.New("refused the redirect")
 
-// Guard is a transport because http.Client.CheckRedirect cannot keep the user-info of the new address
+// Guard permits a redirect only to HTTPS on the same host and port. It refuses a 301, 302 or 303 for a method
+// other than GET and HEAD: http.Client sends that request again as a GET, and the answer looks like a completed
+// write.
+//
+// It is a transport because http.Client.CheckRedirect cannot keep the user-info of the new address
 // out of the error: net/http puts the address there.
 type Guard struct {
 	Base http.RoundTripper
@@ -28,7 +32,7 @@ func (g *Guard) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 
-	if err := check(req.URL, resp); err != nil {
+	if err := check(req, resp); err != nil {
 		if resp.Body != nil {
 			_ = resp.Body.Close()
 		}
@@ -40,10 +44,18 @@ func (g *Guard) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 // The server can put a secret into the path and the query of the new address: the errors leave them out.
-func check(from *url.URL, resp *http.Response) error {
+func check(req *http.Request, resp *http.Response) error {
+	from := req.URL
+
 	switch resp.StatusCode {
-	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther,
-		http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther:
+		if req.Method != "" && req.Method != http.MethodGet && req.Method != http.MethodHead {
+			return fmt.Errorf(
+				"%w from %s://%s: status %d changes the %s request to a GET",
+				ErrRefused, from.Scheme, from.Host, resp.StatusCode, req.Method,
+			)
+		}
+	case http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
 	default:
 		return nil
 	}

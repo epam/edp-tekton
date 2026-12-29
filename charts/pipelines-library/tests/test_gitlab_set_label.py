@@ -54,7 +54,7 @@ def _run(monkeypatch, capsys, status=200, body="{}", **overrides):
     with tempfile.TemporaryDirectory() as secret_dir:
         (pathlib.Path(secret_dir) / "token").write_text("test-token")
         try:
-            script, env = step_script(_task(), overrides, secret_dir)
+            script, env = step_script(_task(), {"GITLAB_HOST_URL": "gitlab.com", **overrides}, secret_dir)
             for name, value in env.items():
                 monkeypatch.setenv(name, value)
             exec(compile(script, "gitlab-set-label", "exec"), {"__name__": "__main__"})

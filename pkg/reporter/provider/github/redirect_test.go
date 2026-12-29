@@ -24,3 +24,11 @@ func TestSetCommitStatus_RefusedRedirectIsNotRetried(t *testing.T) {
 			)
 		})
 }
+
+func TestNew_RedirectOfAWriteIsRefused(t *testing.T) {
+	p, err := New("git.example.com", "api-token")
+	require.NoError(t, err)
+
+	testtransport.AssertProviderRefusesRedirectedWrites(
+		t, p, "git.example.com", http.MethodPatch, `[{"id": 9, "body": "marker"}]`, "api-token")
+}

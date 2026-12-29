@@ -29,7 +29,8 @@ def _run(rendered, tmp_path, task, workspace=None, fallback=None, status=201, **
     """workspace and fallback: the files of the two secret mounts."""
     mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
     script, env = step_script(
-        rendered["task"][task], {"REPO_FULL_NAME": "group/app", **TASKS[task], **params},
+        rendered["task"][task],
+        {"REPO_FULL_NAME": "group/app", "GITLAB_HOST_URL": "gitlab.com", **TASKS[task], **params},
         mounts["workspace"] if workspace is not None else None,
     )
     return run_script(tmp_path, script.replace(f"/etc/{task}", str(mounts["fallback"])), env, status)

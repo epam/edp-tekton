@@ -66,6 +66,13 @@ STATUS_TASKS = {
     }),
 }
 
+REPORT_TASKS = {
+    **STATUS_TASKS,
+    "gerrit-set-review": ("GIT_SOURCE_URL", "https://{}/repo", {
+        "CHANGE_NUMBER": "7", "PATCHSET_NUMBER": "2", "MESSAGE": "Build Started",
+    }),
+}
+
 
 def secret_mounts(tmp_path, **secrets):
     """None: the directory is absent."""
@@ -173,7 +180,9 @@ class LocalServer(http.server.ThreadingHTTPServer):
 
 
 class GitProvider:
-    def __init__(self, certificate, answer=True):
+    """reply: gives the status and the body text for the request headers."""
+
+    def __init__(self, certificate, answer=True, reply=lambda headers: (201, ")]}'\n{}")):
         self.requests = []
         self._closed = threading.Event()
         outer = self
@@ -191,11 +200,12 @@ class GitProvider:
                 if not answer:
                     outer._closed.wait(30)
                     return
-                self.send_response(201)
+                status, text = reply(self.headers)
+                self.send_response(status)
                 self.end_headers()
-                self.wfile.write(b")]}'\n{}")
+                self.wfile.write(text.encode())
 
-            do_PUT = do_POST
+            do_GET = do_PUT = do_POST
 
             def log_message(self, *args):
                 pass

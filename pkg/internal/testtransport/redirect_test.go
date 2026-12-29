@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/epam/edp-tekton/pkg/redirect"
+	"github.com/epam/edp-tekton/pkg/reporter/provider/gitlab"
 )
 
 func TestAssertRedirects(t *testing.T) {
@@ -33,6 +34,9 @@ func TestAssertRedirects(t *testing.T) {
 	t.Run("refused", func(t *testing.T) {
 		AssertRefusesRedirects(t, host, http.StatusPermanentRedirect, "api-token", send(http.MethodPost))
 	})
+	t.Run("refused write", func(t *testing.T) {
+		AssertRefusesRedirectedWrite(t, host, http.MethodPost, "{}", "api-token", send(http.MethodPost))
+	})
 	t.Run("followed", func(t *testing.T) {
 		AssertFollowsRedirect(t, host, "Bearer api-token", "{}", func() error {
 			if err := send(http.MethodGet)(); err != nil {
@@ -42,4 +46,10 @@ func TestAssertRedirects(t *testing.T) {
 			return send(http.MethodPost)()
 		})
 	})
+}
+
+func TestAssertProviderRefusesRedirectedWrites(t *testing.T) {
+	AssertProviderRefusesRedirectedWrites(
+		t, gitlab.New("git.example.com", "api-token"), "git.example.com", http.MethodPut,
+		`[{"id": 9, "body": "marker"}]`, "api-token")
 }

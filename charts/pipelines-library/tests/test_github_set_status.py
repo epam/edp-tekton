@@ -26,7 +26,8 @@ def _run(rendered, tmp_path, workspace=None, fallback=None, status=201, get=None
     mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
     script, env = step_script(
         rendered["task"]["github-set-status"],
-        {"REPO_FULL_NAME": "org/app", "SHA": "aa922fe4", "STATE": "pending", "AUTH_TYPE": "Token", **params},
+        {"REPO_FULL_NAME": "org/app", "SHA": "aa922fe4", "STATE": "pending", "AUTH_TYPE": "Token",
+         "GITHUB_HOST_URL": "api.github.com", **params},
         mounts["workspace"] if workspace is not None else None,
     )
     return run_script(tmp_path, script.replace(FALLBACK_MOUNT, str(mounts["fallback"])), env, status, get)

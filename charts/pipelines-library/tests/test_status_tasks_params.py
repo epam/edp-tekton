@@ -6,7 +6,7 @@ import pytest
 
 from .helpers import helm_template
 from .task_script import (
-    STATUS_TASKS, GitProvider, make_certificates, run_step, secret_mounts, step_script,
+    REPORT_TASKS as TASKS, GitProvider, make_certificates, run_step, secret_mounts, step_script,
 )
 
 CONFIG = """
@@ -21,13 +21,6 @@ global:
 TOKEN = "fake-status-token"
 EXAMPLE_URL = "https://<git-host>/<repository>.git"
 HOSTILE = '''it's "quoted" \\ {0} """ + str(__import__("os").getpid()) + """ $HOME %s'''
-
-TASKS = {
-    **STATUS_TASKS,
-    "gerrit-set-review": ("GIT_SOURCE_URL", "https://{}/repo", {
-        "CHANGE_NUMBER": "7", "PATCHSET_NUMBER": "2", "MESSAGE": "Build Started",
-    }),
-}
 
 needs_openssl = pytest.mark.skipif(
     shutil.which("openssl") is None, reason="The local HTTPS server needs openssl"

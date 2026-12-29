@@ -256,6 +256,17 @@ func TestResolver_PassesAnnotationsThrough(t *testing.T) {
 	assert.Equal(t, annotations, resolution.GitServer.Annotations)
 }
 
+func TestResolver_TrimsTheToken(t *testing.T) {
+	t.Parallel()
+
+	resolution, err := newResolver(
+		t, testCodebase(), secretRefGitServer(), tokenSecret("ci-github-app", " api-token\r\n"),
+	).ResolveCodebase(context.Background(), testNamespace, "my-app")
+
+	require.NoError(t, err)
+	assert.Equal(t, "api-token", resolution.GitServer.Token)
+}
+
 func TestResolver_Errors(t *testing.T) {
 	t.Parallel()
 
@@ -291,6 +302,11 @@ func TestResolver_Errors(t *testing.T) {
 		{
 			name:    "empty token",
 			objects: []ctrlClient.Object{testCodebase(), legacyGitServer(), tokenSecret("ci-github", "")},
+			wantErr: "token is empty in GitServer secret ci-github",
+		},
+		{
+			name:    "token of white space only",
+			objects: []ctrlClient.Object{testCodebase(), legacyGitServer(), tokenSecret("ci-github", " \r\n")},
 			wantErr: "token is empty in GitServer secret ci-github",
 		},
 		{

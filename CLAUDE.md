@@ -144,6 +144,7 @@ Gerrit: no event type filter, no signature check. BitBucket: no CEL filter.
 4. **Ephemeral Workspaces** - Each PipelineRun gets its own PVC (`.Values.tekton.workspaceSize`)
 5. **One Trigger set per provider** - It serves every GitServer of the provider. No secret name in a Trigger. Exception: `githubOwners` names `githubOwners.secretName` in `github-review` and covers one GitServer
 6. **Comment Retriggering** - `/recheck` and `/ok-to-test` comments re-trigger review pipelines
+7. **Status Tasks Need a Host** - `github-set-status` (`GIT_SOURCE_URL` or `GITHUB_HOST_URL`), `gitlab-set-status` and `gitlab-set-label` (`GITLAB_HOST_URL`), `bitbucket-set-status` (`BITBUCKET_HOST_URL`) have no default host and fail without one
 
 ### Pipeline Organization
 

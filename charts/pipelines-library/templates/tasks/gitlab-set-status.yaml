@@ -39,7 +39,8 @@ spec:
       description: |
         The GitLab host or the HTTPS clone URL of the repository:
         "https://host[:port]/path.git". API port: the port of the URL, default 443.
-      default: "gitlab.com"
+        Necessary.
+      default: ""
       type: string
     - name: API_PATH_PREFIX
       description: |
@@ -121,6 +122,7 @@ spec:
         #!/usr/libexec/platform-python
 
         import os
+        import re
         import ssl
         import sys
         import json
@@ -211,8 +213,7 @@ spec:
 
         print(f"POST to {GITLAB_HOST}{api_url}")
 
-        status, response = api_request(GITLAB_HOST, "POST", api_url, headers)
-        body = response.decode()
+        status, body = api_request(GITLAB_HOST, "POST", api_url, headers)
         if str(status).startswith("2"):
             print(f"Just set status of {REPO_FULL_NAME}#{SHA} to {STATE} (ref: {REF or 'gitlab default'})")
         elif status == 400 and "Cannot transition status" in body:

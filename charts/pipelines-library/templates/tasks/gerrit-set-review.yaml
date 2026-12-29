@@ -81,6 +81,7 @@ spec:
         import http.client
         import json
         import os
+        import re
         import ssl
         import sys
         import urllib.parse
@@ -124,7 +125,9 @@ spec:
             if not username:
                 sys.exit("No usable username in " + path)
             token = read_token("true", creds, "")
-            return base64.b64encode("{}:{}".format(username, token).encode()).decode()
+            credentials = base64.b64encode("{}:{}".format(username, token).encode()).decode()
+            SECRETS.append(credentials)
+            return credentials
 
 
         def set_review():
@@ -155,10 +158,9 @@ spec:
                         urllib.parse.quote(project, safe=""), change, patchset),
                     body=json.dumps(review), headers=headers)
                 resp = conn.getresponse()
-                # A proxy can return the request headers in its error page.
-                body = resp.read().decode(errors="replace").replace(credentials, "***")
+                body = mask(resp.read().decode(errors="replace"))
             except (OSError, http.client.HTTPException) as error:
-                sys.exit("Cannot review {}: {}".format(target, error))
+                sys.exit(mask("Cannot review {}: {}".format(target, error)))
 
             # Gerrit starts each JSON answer with this prefix. A login page of a proxy has none.
             if not 200 <= resp.status < 300 or not body.startswith(")]}'"):

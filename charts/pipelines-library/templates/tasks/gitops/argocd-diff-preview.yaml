@@ -211,7 +211,7 @@ spec:
           readOnly: true
       script: |
         #!/usr/bin/env python3
-        import http.client, json, os, ssl, sys, urllib.parse
+        import http.client, json, os, re, ssl, sys, urllib.parse
 
         {{ include "edp-tekton.statusApiScript" . | nindent 8 | trim }}
 

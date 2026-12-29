@@ -28,6 +28,11 @@ func TestNew_Redirect(t *testing.T) {
 		testtransport.AssertRefusesRedirects(
 			t, "git.example.com", http.StatusTemporaryRedirect, "api-token", upsert(types.CommentStrategyNew))
 	})
+	t.Run("refused change of a write to a read", func(t *testing.T) {
+		testtransport.AssertProviderRefusesRedirectedWrites(
+			t, New("git.example.com", "api-token"), "git.example.com", http.MethodPut,
+			`[{"id": 9, "body": "marker"}]`, "api-token")
+	})
 	t.Run("followed on the same host", func(t *testing.T) {
 		testtransport.AssertFollowsRedirect(
 			t, "git.example.com", "Bearer api-token", `[]`, upsert(types.CommentStrategyUpdate))

@@ -37,13 +37,13 @@ spec:
   params:
     - name: BITBUCKET_HOST_URL
       description: |
-        The Bitbucket host, adjust this if you run a Bitbucket server.
-      default: "api.bitbucket.org"
+        The Bitbucket API host. Necessary. Bitbucket Cloud: api.bitbucket.org
+      default: ""
       type: string
     - name: API_PATH_PREFIX
       description: |
-        The API path prefix, Bitbucket may have a prefix for certain versions.
-      default: "https://api.bitbucket.org/2.0/repositories/"
+        The API path prefix before the repository full name.
+      default: "/2.0/repositories/"
       type: string
     - name: REPO_FULL_NAME
       description: |
@@ -166,6 +166,7 @@ spec:
 
         import json
         import os
+        import re
         import ssl
         import sys
         import http.client
@@ -184,6 +185,10 @@ spec:
         bitbucket_token = read_token(
             os.getenv("GIT_CREDS_BOUND"), os.getenv("GIT_CREDS_PATH"),
             os.path.join("/etc/bitbucket-set-status", os.getenv("BITBUCKET_TOKEN_SECRET_KEY")))
+
+        api_host = os.getenv("BITBUCKET_HOST_URL", "").strip()
+        if not api_host:
+            sys.exit("No API host: BITBUCKET_HOST_URL is empty")
 
         # Form the status URL
         status_url = os.getenv("API_PATH_PREFIX") + os.getenv("REPO_FULL_NAME") + "/commit/" + os.getenv("SHA") + "/statuses/build"
@@ -249,7 +254,7 @@ spec:
         }
 
         status, response = api_request(
-            os.environ["BITBUCKET_HOST_URL"], "POST", status_url, headers, json.dumps(data))
+            api_host, "POST", status_url, headers, json.dumps(data))
 
         if not str(status).startswith("2"):
             print("Error: %d" % status)

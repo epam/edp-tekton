@@ -46,7 +46,7 @@ type Info struct {
 	SecretName string
 	// CloneURL is the URL of the resolved repository: HTTPS with secretRef, SSH with nameSshKeySecret.
 	CloneURL string
-	// Token is the API token of the GitServer secret. Empty for Gerrit.
+	// Token is the API token of the GitServer secret, without white space around it. Empty for Gerrit.
 	Token       string
 	Annotations map[string]string
 }
@@ -161,7 +161,7 @@ func (r *Resolver) resolve(
 		}
 	}
 
-	info.Token = string(secret.Data[tokenSecretField])
+	info.Token = strings.TrimSpace(string(secret.Data[tokenSecretField]))
 	if info.Token == "" {
 		return nil, fmt.Errorf("token is empty in GitServer secret %s", secretName)
 	}

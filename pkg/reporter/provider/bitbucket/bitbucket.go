@@ -27,8 +27,11 @@ type Provider struct {
 // statuses are keyed upserts, so retrying is always safe.
 func New(token string) *Provider {
 	return &Provider{
-		client: retry.ConfigureResty(resty.New().SetTransport(&redirect.Guard{}).SetBaseURL(cloudAPIBaseURL)),
-		token:  token,
+		client: retry.ConfigureResty(resty.New().
+			SetTransport(&redirect.Guard{}).
+			SetLogger(hostOnlyLogger{}).
+			SetBaseURL(cloudAPIBaseURL)),
+		token: token,
 	}
 }
 
@@ -204,7 +207,7 @@ func (p *Provider) findComments(ctx context.Context, ref types.PullRequestRef, m
 			SetResult(&page).
 			Get(path)
 		if err != nil {
-			return nil, fmt.Errorf("failed to list Bitbucket comments: %w", err)
+			return nil, fmt.Errorf("failed to list Bitbucket comments: %w", hostOnly(err))
 		}
 
 		if resp.IsError() {

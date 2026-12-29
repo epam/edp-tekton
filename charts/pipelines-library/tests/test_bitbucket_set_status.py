@@ -25,7 +25,8 @@ def _run(rendered, tmp_path, workspace=None, fallback=None, status=201, **params
     mounts = secret_mounts(tmp_path, workspace=workspace, fallback=fallback)
     script, env = step_script(
         rendered["task"]["bitbucket-set-status"],
-        {"REPO_FULL_NAME": "org/app", "SHA": "aa922fe4", "STATE": "INPROGRESS", "KEY": "review", **params},
+        {"BITBUCKET_HOST_URL": "api.bitbucket.org", "REPO_FULL_NAME": "org/app", "SHA": "aa922fe4",
+         "STATE": "INPROGRESS", "KEY": "review", **params},
         mounts["workspace"] if workspace is not None else None,
     )
     return run_script(tmp_path, script.replace(FALLBACK_MOUNT, str(mounts["fallback"])), env, status)
@@ -41,7 +42,7 @@ def test_token_is_read_from_the_workspace_file(rendered, tmp_path):
     assert code == 0, output
     assert requests == [{
         "scheme": "https", "host": "api.bitbucket.org", "method": "POST",
-        "url": "https://api.bitbucket.org/2.0/repositories/org/app/commit/aa922fe4/statuses/build",
+        "url": "/2.0/repositories/org/app/commit/aa922fe4/statuses/build",
         "headers": {
             "User-Agent": "TektonCD, the peaceful cat",
             "Authorization": f"Bearer {TOKEN}",
@@ -115,9 +116,10 @@ def test_pipelines_bind_the_git_secret_workspace(rendered):
         for task in spec.get("tasks", []) + spec.get("finally", []):
             if task.get("taskRef", {}).get("name") != "bitbucket-set-status":
                 continue
-            params = {p["name"] for p in task["params"]}
+            params = {p["name"]: p["value"] for p in task["params"]}
             assert "BITBUCKET_TOKEN_SECRET_NAME" not in params, name
             assert "BITBUCKET_TOKEN_SECRET_KEY" not in params, name
+            assert params["BITBUCKET_HOST_URL"] == "api.bitbucket.org", name
             assert task["workspaces"] == [{"name": "git-creds", "workspace": "git-creds"}], name
             assert {"name": "git-creds"} in spec["workspaces"], name
             checked += 1

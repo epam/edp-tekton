@@ -1,7 +1,20 @@
 {{/*
-Script imports: os, sys, urllib.parse. Python 3.6 syntax: the GitLab tasks run platform-python.
+Script imports: os, re, sys, urllib.parse. Python 3.6 syntax: the GitLab tasks run platform-python.
 */}}
 {{- define "edp-tekton.statusApiScript" -}}
+SECRETS = []
+
+
+def mask(text):
+    # A server or a proxy can return the request headers in its answer, also with JSON or percent escapes.
+    for secret in SECRETS:
+        pattern = "".join(
+            r"(?:\\?{}|(?i:\\u{:04x}|%{:02x}))".format(re.escape(char), ord(char), ord(char))
+            for char in secret)
+        text = re.sub(pattern, "***", text)
+    return text
+
+
 def read_token(bound, workspace, fallback):
     path = os.path.join(workspace, "token") if bound == "true" else fallback
     try:
@@ -13,6 +26,7 @@ def read_token(bound, workspace, fallback):
     if len(words) != 1:
         sys.exit("No usable token in " + path)
     print("Token file: " + path)
+    SECRETS.append(words[0])
     return words[0]
 
 
@@ -65,7 +79,8 @@ def clone_url_host(name, clone_url):
 
 {{/*
 Script imports: http.client, sys. Python 3.6 syntax: the GitLab tasks run platform-python.
-Needs edp-tekton.tlsContextScript.
+Needs edp-tekton.statusApiScript and edp-tekton.tlsContextScript.
+api_request returns the status and the body as text, with the token masked.
 http.client follows no redirect: the token stays on the host.
 */}}
 {{- define "edp-tekton.apiRequestScript" -}}
@@ -78,9 +93,9 @@ def api_request(host, method, url, headers, body=None):
     try:
         conn.request(method, url, body=body, headers=headers)
         resp = conn.getresponse()
-        return resp.status, resp.read()
+        return resp.status, mask(resp.read().decode(errors="replace"))
     except (OSError, http.client.HTTPException) as error:
-        sys.exit("Request to {} failed: {}".format(host, error))
+        sys.exit(mask("Request to {} failed: {}".format(host, error)))
     finally:
         conn.close()
 {{- end -}}

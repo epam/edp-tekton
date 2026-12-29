@@ -74,9 +74,9 @@ func newQueuedStatusEvent(gitProvider string) *event_processor.EventInfo {
 		GitServer: &gitserver.Info{
 			Name:       "my-git",
 			Provider:   gitProvider,
-			Host:       "git.example.com",
+			APIURL:     "https://git.example.com",
 			SecretName: "ci-secret",
-			CloneURL:   "ssh://git@git.example.com:22/group/repo",
+			CloneURL:   "https://git.example.com/group/repo.git",
 			Token:      "api-token",
 		},
 		PullRequest: &event_processor.PullRequest{
@@ -133,12 +133,12 @@ func TestEDPInterceptor_PostQueuedCommitStatus(t *testing.T) {
 
 			setter := &fakeStatusSetter{err: tt.setterErr}
 
-			var gotProvider, gotHost, gotToken string
+			var gotProvider, gotAPIURL, gotToken string
 
 			i := &EDPInterceptor{
 				logger: zap.NewNop().Sugar(),
-				statusSetterFactory: func(gitProvider, host, token string) (types.CommitStatusSetter, error) {
-					gotProvider, gotHost, gotToken = gitProvider, host, token
+				statusSetterFactory: func(gitProvider, apiURL, token string) (types.CommitStatusSetter, error) {
+					gotProvider, gotAPIURL, gotToken = gitProvider, apiURL, token
 
 					return setter, tt.factoryErr
 				},
@@ -156,7 +156,7 @@ func TestEDPInterceptor_PostQueuedCommitStatus(t *testing.T) {
 
 			if tt.wantFactoryOK {
 				assert.Equal(t, tt.gitProvider, gotProvider)
-				assert.Equal(t, "git.example.com", gotHost)
+				assert.Equal(t, "https://git.example.com", gotAPIURL)
 				assert.Equal(t, "api-token", gotToken)
 			}
 

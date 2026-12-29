@@ -12,7 +12,7 @@ import (
 func TestNew_Redirect(t *testing.T) {
 	upsert := func(strategy types.CommentStrategy) func() error {
 		return func() error {
-			return New("git.example.com", "api-token").UpsertComment(
+			return New("https://git.example.com", "api-token").UpsertComment(
 				context.Background(),
 				types.PullRequestRef{RepoFullName: "o/r", Number: 1},
 				types.Comment{Strategy: strategy, Marker: "marker"},
@@ -30,7 +30,7 @@ func TestNew_Redirect(t *testing.T) {
 	})
 	t.Run("refused change of a write to a read", func(t *testing.T) {
 		testtransport.AssertProviderRefusesRedirectedWrites(
-			t, New("git.example.com", "api-token"), "git.example.com", http.MethodPut,
+			t, New("https://git.example.com", "api-token"), "git.example.com", http.MethodPut,
 			`[{"id": 9, "body": "marker"}]`, "api-token")
 	})
 	t.Run("followed on the same host", func(t *testing.T) {

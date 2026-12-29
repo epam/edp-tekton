@@ -55,11 +55,9 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Spec: codebaseApi.GitServerSpec{
-				GitHost:          "bitbucket.org",
-				GitProvider:      codebaseApi.GitProviderBitbucket,
-				GitUser:          "git",
-				SshPort:          22,
-				NameSshKeySecret: "test-secret",
+				URL:         "https://bitbucket.org",
+				GitProvider: codebaseApi.GitProviderBitbucket,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "test-secret"},
 			},
 		},
 		&corev1.Secret{
@@ -83,9 +81,9 @@ func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventIn
 	want.GitServer = &gitserver.Info{
 		Name:       "test-git-server",
 		Provider:   codebaseApi.GitProviderBitbucket,
-		Host:       "bitbucket.org",
+		APIURL:     "https://api.bitbucket.org/2.0",
 		SecretName: "test-secret",
-		CloneURL:   "ssh://git@ssh.bitbucket.org:22/o/r",
+		CloneURL:   "https://bitbucket.org/o/r.git",
 		Token:      "test-token",
 	}
 

@@ -29,11 +29,9 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 	gitServer := &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Name: "gerrit", Namespace: "default"},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:          "gerrit.example.com",
-			GitProvider:      codebaseApi.GitProviderGerrit,
-			GitUser:          "edp-ci",
-			SshPort:          30020,
-			NameSshKeySecret: "ci-gerrit",
+			URL:         "https://gerrit.example.com",
+			GitProvider: codebaseApi.GitProviderGerrit,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
 		},
 	}
 
@@ -326,9 +324,9 @@ func TestGerritEventProcessor_Process(t *testing.T) {
 				tt.want.GitServer = &gitserver.Info{
 					Name:       "gerrit",
 					Provider:   codebaseApi.GitProviderGerrit,
-					Host:       "gerrit.example.com",
+					APIURL:     "https://gerrit.example.com",
 					SecretName: "ci-gerrit",
-					CloneURL:   "ssh://edp-ci@gerrit.example.com:30020/test-repo",
+					CloneURL:   "https://gerrit.example.com/test-repo.git",
 				}
 			}
 

@@ -6,11 +6,12 @@ The stock interceptors run before `edp`, and their `secretRef` is fixed in the T
 
 Rules:
 
-- The key is `secretString` in the secret of the resolved GitServer (`secretRef` or `nameSshKeySecret`).
+- The key is `secretString` in the secret of the resolved GitServer (`secretRef`).
 - GitHub: HMAC-SHA256 of the body, header `X-Hub-Signature-256`. Bitbucket: HMAC-SHA256 of the body, header `X-Hub-Signature`. GitLab: header `X-Gitlab-Token`, equal to `secretString`. Comparisons run in constant time. SHA-1 is rejected.
 - Order: signature header present, Codebase lookup, signature check, Git host calls. A GitHub, GitLab or Bitbucket request without the header is rejected before any Kubernetes API read. The check is inside the lookup (`pkg/gitserver`): an event processor gets the Codebase and the token only after the check passes.
 - Fail closed: a missing or unreadable secret, an empty `secretString`, a missing header or a wrong signature rejects the event.
 - The provider of the event must be the provider of the GitServer. The sender selects the event processor with the request headers, and a request without a provider header goes to Gerrit, which has no signature. A request with the event headers of more than one provider is rejected.
+- A GitServer without `secretRef`, or with a `url` that is empty or that the `GitServer` type of the codebase operator refuses, rejects the event of each provider before any secret read.
 - Gerrit webhooks are not checked.
 
 ## Considered options

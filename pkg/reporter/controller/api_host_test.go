@@ -25,9 +25,8 @@ func reconcileWithGitServer(t *testing.T, gitProvider, token string, newProvider
 	objects := append(gitObjects(), newPipelineRun(), newTaskRun())
 	for _, object := range objects {
 		if gitServer, ok := object.(*codebaseApi.GitServer); ok {
-			gitServer.Spec.GitProvider = gitProvider
-			gitServer.Spec.GitHost = "git.example.com"
-			gitServer.Spec.HttpsPort = 8443
+			gitServer.Spec.URL = "https://git.example.com:8443"
+			setGitProvider(&gitServer.Spec, gitProvider)
 		}
 
 		if secret, ok := object.(*corev1.Secret); ok {
@@ -85,10 +84,10 @@ func TestReconcilePassesGitLabHostWithPort(t *testing.T) {
 
 	gitProvider := &fakeProvider{}
 
-	var gotHost string
+	var gotAPIURL string
 
-	newProvider := func(_, host, _ string) (providerTypes.Provider, error) {
-		gotHost = host
+	newProvider := func(_, apiURL, _ string) (providerTypes.Provider, error) {
+		gotAPIURL = apiURL
 
 		return gitProvider, nil
 	}
@@ -96,5 +95,5 @@ func TestReconcilePassesGitLabHostWithPort(t *testing.T) {
 	reconcileWithGitServer(t, codebaseApi.GitProviderGitlab, "gl-token", newProvider)
 
 	assert.Len(t, gitProvider.comments, 1)
-	assert.Equal(t, "git.example.com:8443", gotHost)
+	assert.Equal(t, "https://git.example.com:8443", gotAPIURL)
 }

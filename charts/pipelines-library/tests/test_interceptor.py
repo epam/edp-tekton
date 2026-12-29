@@ -76,7 +76,7 @@ global:
 gitServers:
   {name}:
     gitProvider: {provider}
-    host: {host}
+    url: https://{host}
     secretRef:
       name: {secret}
     quickLink:

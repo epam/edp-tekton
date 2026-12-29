@@ -3,7 +3,7 @@ module github.com/epam/edp-tekton
 go 1.27.3
 
 require (
-	github.com/epam/edp-codebase-operator/v2 v2.3.0-95.0.20261224131304-fe866b4a4d01
+	github.com/epam/edp-codebase-operator/v2 v2.3.0-95.0.20261230115111-23c32eeff145
 	github.com/epam/edp-common v0.0.0-20230710145648-344bbce4120e
 	github.com/go-logr/logr v1.4.4
 	github.com/go-resty/resty/v2 v2.17.2

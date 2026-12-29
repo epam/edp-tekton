@@ -24,11 +24,16 @@ import (
 )
 
 func webhookTestGitServer(provider string) *codebaseApi.GitServer {
+	url := "https://git.example.com"
+	if provider == codebaseApi.GitProviderBitbucket {
+		url = "https://bitbucket.org"
+	}
+
 	return &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "git-server"},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: provider,
-			GitHost:     "git.example.com",
+			URL:         url,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-git-server"},
 		},
 	}

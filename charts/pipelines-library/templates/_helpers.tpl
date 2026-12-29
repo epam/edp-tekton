@@ -336,6 +336,20 @@ ci-<provider> is the name that the portal derives for its GitServers.
 {{- $names | uniq | sortAlpha | toJson -}}
 {{- end -}}
 
+{{/*
+Input: a list of the values map and the key names. Output: the names of the keys that are set.
+A values overlay removes a key with null.
+*/}}
+{{- define "edp-tekton.setKeys" -}}
+{{- $values := first . -}}
+{{- $names := list -}}
+{{- range rest . -}}
+{{- if not (kindIs "invalid" (index $values .)) -}}
+{{- $names = append $names . -}}
+{{- end -}}
+{{- end -}}
+{{- join ", " $names -}}
+{{- end -}}
 
 {{/*
 Whether the Argo CD diff preview is active.

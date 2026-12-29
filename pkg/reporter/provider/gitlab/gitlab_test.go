@@ -444,7 +444,7 @@ func TestUpsertCommentPropagatesAPIError(t *testing.T) {
 func TestSupportsCollapsibleSections(t *testing.T) {
 	t.Parallel()
 
-	p := New("git.example.com", "token")
+	p := New("https://git.example.com", "token")
 
 	assert.True(t, p.SupportsCollapsibleSections(), "GitLab renders embedded HTML in markdown notes")
 }

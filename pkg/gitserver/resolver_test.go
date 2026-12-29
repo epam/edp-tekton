@@ -45,28 +45,12 @@ func testCodebase() *codebaseApi.Codebase {
 	}
 }
 
-func legacyGitServer() *codebaseApi.GitServer {
-	return &codebaseApi.GitServer{
-		ObjectMeta: metav1.ObjectMeta{Name: "github", Namespace: testNamespace},
-		Spec: codebaseApi.GitServerSpec{
-			GitHost:          "github.com",
-			GitProvider:      codebaseApi.GitProviderGithub,
-			GitUser:          "git",
-			SshPort:          22,
-			HttpsPort:        443,
-			NameSshKeySecret: "ci-github",
-		},
-	}
-}
-
 func secretRefGitServer() *codebaseApi.GitServer {
 	return &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Name: "github", Namespace: testNamespace},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:     "github.com",
+			URL:         "https://github.com",
 			GitProvider: codebaseApi.GitProviderGithub,
-			GitUser:     "git",
-			HttpsPort:   443,
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github-app"},
 		},
 	}
@@ -87,65 +71,34 @@ func gitHubWebhook(body string) Webhook {
 	}
 }
 
-func TestResolver_SecretField(t *testing.T) {
+func TestResolver_ResolvesTheGitServer(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name      string
-		gitServer *codebaseApi.GitServer
-		secret    *corev1.Secret
-		want      Info
-	}{
-		{
-			name:      "nameSshKeySecret gives the SSH clone URL",
-			gitServer: legacyGitServer(),
-			secret:    tokenSecret("ci-github", "gh-token"),
-			want: Info{
-				Name:       "github",
-				Provider:   codebaseApi.GitProviderGithub,
-				Host:       "github.com",
-				SecretName: "ci-github",
-				CloneURL:   "ssh://git@github.com:22/Org/My-App",
-				Token:      "gh-token",
-			},
-		},
-		{
-			name:      "secretRef gives the HTTPS clone URL",
-			gitServer: secretRefGitServer(),
-			secret:    tokenSecret("ci-github-app", "ghs-token"),
-			want: Info{
-				Name:       "github",
-				Provider:   codebaseApi.GitProviderGithub,
-				Host:       "github.com",
-				SecretName: "ci-github-app",
-				CloneURL:   "https://github.com/Org/My-App.git",
-				Token:      "ghs-token",
-			},
-		},
+	want := &Info{
+		Name:       "github",
+		Provider:   codebaseApi.GitProviderGithub,
+		APIURL:     "https://api.github.com",
+		SecretName: "ci-github-app",
+		CloneURL:   "https://github.com/Org/My-App.git",
+		Token:      "ghs-token",
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
+	resolver := newResolver(t, testCodebase(), secretRefGitServer(), tokenSecret("ci-github-app", "ghs-token"))
 
-			resolver := newResolver(t, testCodebase(), tt.gitServer, tt.secret)
+	byCodebase, err := resolver.ResolveCodebase(context.Background(), testNamespace, "my-app")
+	require.NoError(t, err)
+	assert.Equal(t, "my-app", byCodebase.Codebase.Name)
+	assert.Equal(t, want, byCodebase.GitServer)
 
-			byCodebase, err := resolver.ResolveCodebase(context.Background(), testNamespace, "my-app")
-			require.NoError(t, err)
-			assert.Equal(t, "my-app", byCodebase.Codebase.Name)
-			assert.Equal(t, &tt.want, byCodebase.GitServer)
-
-			byRepository, err := resolver.ResolveRepository(
-				context.Background(), testNamespace, "/org/my-app", gitHubWebhook("{}"),
-			)
-			require.NoError(t, err)
-			assert.Equal(t, "my-app", byRepository.Codebase.Name)
-			assert.Equal(t, &tt.want, byRepository.GitServer)
-		})
-	}
+	byRepository, err := resolver.ResolveRepository(
+		context.Background(), testNamespace, "/org/my-app", gitHubWebhook("{}"),
+	)
+	require.NoError(t, err)
+	assert.Equal(t, "my-app", byRepository.Codebase.Name)
+	assert.Equal(t, want, byRepository.GitServer)
 }
 
-// The task init-autotests has its own copy of the URL rule: test_init_autotests.py runs the same cases.
+// The task init-autotests builds the same URL: test_init_autotests.py runs the same cases.
 func TestResolver_CloneURL(t *testing.T) {
 	t.Parallel()
 
@@ -157,6 +110,7 @@ func TestResolver_CloneURL(t *testing.T) {
 		GitServer  codebaseApi.GitServerSpec `json:"gitServer"`
 		GitURLPath string                    `json:"gitUrlPath"`
 		CloneURL   string                    `json:"cloneUrl"`
+		Error      string                    `json:"error"`
 	}
 
 	require.NoError(t, json.Unmarshal(data, &tests))
@@ -169,44 +123,58 @@ func TestResolver_CloneURL(t *testing.T) {
 			codebase := testCodebase()
 			codebase.Spec.GitUrlPath = tt.GitURLPath
 
-			gitServer := legacyGitServer()
+			gitServer := secretRefGitServer()
 			gitServer.Spec = tt.GitServer
 
-			resolution, err := newResolver(t, codebase, gitServer, tokenSecret("ci-git-server", "token")).
-				ResolveCodebase(context.Background(), testNamespace, "my-app")
+			resolver, reader := newCountingResolver(t, codebase, gitServer, tokenSecret("ci-git-server", "token"))
+
+			resolution, err := resolver.ResolveCodebase(context.Background(), testNamespace, "my-app")
+
+			if tt.Error != "" {
+				require.ErrorContains(t, err, "GitServer github")
+				require.ErrorContains(t, err, tt.Error)
+				require.ErrorContains(t, err, "see the GitServer status")
+				assert.Nil(t, resolution)
+				assert.Zero(t, reader.secretReads, "Secret reads")
+
+				return
+			}
+
 			require.NoError(t, err)
 			assert.Equal(t, tt.CloneURL, resolution.GitServer.CloneURL)
+			assert.Equal(t, "ci-git-server", resolution.GitServer.SecretName)
 		})
 	}
 }
 
-func TestResolver_HostHasTheHTTPSPort(t *testing.T) {
+func TestResolver_RefusedURLReadsNoSecret(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		name      string
-		gitServer *codebaseApi.GitServer
-		secret    string
-		port      int32
-		want      string
+		name     string
+		provider string
+		url      string
 	}{
-		{"no port", secretRefGitServer(), "ci-github-app", 0, "git.example.com"},
-		{"default port", secretRefGitServer(), "ci-github-app", 443, "git.example.com"},
-		{"custom port", secretRefGitServer(), "ci-github-app", 8443, "git.example.com:8443"},
-		{"custom port with the SSH clone URL", legacyGitServer(), "ci-github", 8443, "git.example.com:8443"},
+		{"credentials", codebaseApi.GitProviderGitlab, "https://bot:s3cret@git.example.com"},
+		{"port 443, Gerrit", codebaseApi.GitProviderGerrit, "https://git.example.com:443"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tt.gitServer.Spec.GitHost = "git.example.com"
-			tt.gitServer.Spec.HttpsPort = tt.port
+			gitServer := secretRefGitServer()
+			gitServer.Spec.GitProvider = tt.provider
+			gitServer.Spec.URL = tt.url
 
-			resolution, err := newResolver(t, testCodebase(), tt.gitServer, tokenSecret(tt.secret, "token")).
-				ResolveCodebase(context.Background(), testNamespace, "my-app")
-			require.NoError(t, err)
-			assert.Equal(t, tt.want, resolution.GitServer.Host)
+			resolver, reader := newCountingResolver(t, testCodebase(), gitServer, tokenSecret("ci-github-app", "token"))
+
+			resolution, err := resolver.ResolveCodebase(context.Background(), testNamespace, "my-app")
+			require.ErrorContains(t, err, "GitServer github: spec.url must be https://")
+			require.ErrorContains(t, err, "see the GitServer status")
+			assert.NotContains(t, err.Error(), tt.url)
+			assert.Nil(t, resolution)
+			assert.Zero(t, reader.secretReads, "Secret reads")
 		})
 	}
 }
@@ -221,11 +189,9 @@ func TestResolver_GerritResolvesWithoutSecret(t *testing.T) {
 	gitServer := &codebaseApi.GitServer{
 		ObjectMeta: metav1.ObjectMeta{Name: "gerrit", Namespace: testNamespace},
 		Spec: codebaseApi.GitServerSpec{
-			GitHost:          "gerrit.example.com",
-			GitProvider:      codebaseApi.GitProviderGerrit,
-			GitUser:          "edp-ci",
-			SshPort:          30020,
-			NameSshKeySecret: "ci-gerrit",
+			URL:         "https://gerrit.example.com",
+			GitProvider: codebaseApi.GitProviderGerrit,
+			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
 		},
 	}
 
@@ -236,9 +202,9 @@ func TestResolver_GerritResolvesWithoutSecret(t *testing.T) {
 	assert.Equal(t, &Info{
 		Name:       "gerrit",
 		Provider:   codebaseApi.GitProviderGerrit,
-		Host:       "gerrit.example.com",
+		APIURL:     "https://gerrit.example.com",
 		SecretName: "ci-gerrit",
-		CloneURL:   "ssh://edp-ci@gerrit.example.com:30020/my-app",
+		CloneURL:   "https://gerrit.example.com/my-app.git",
 	}, resolution.GitServer)
 }
 
@@ -247,10 +213,10 @@ func TestResolver_PassesAnnotationsThrough(t *testing.T) {
 
 	annotations := map[string]string{"app.edp.epam.com/example": "false"}
 
-	gitServer := legacyGitServer()
+	gitServer := secretRefGitServer()
 	gitServer.Annotations = annotations
 
-	resolution, err := newResolver(t, testCodebase(), gitServer, tokenSecret("ci-github", "gh-token")).
+	resolution, err := newResolver(t, testCodebase(), gitServer, tokenSecret("ci-github-app", "gh-token")).
 		ResolveCodebase(context.Background(), testNamespace, "my-app")
 	require.NoError(t, err)
 	assert.Equal(t, annotations, resolution.GitServer.Annotations)
@@ -288,12 +254,6 @@ func TestResolver_Errors(t *testing.T) {
 			wantNotFound: true,
 		},
 		{
-			name:         "nameSshKeySecret secret not found",
-			objects:      []ctrlClient.Object{testCodebase(), legacyGitServer()},
-			wantErr:      "failed to get GitServer secret ci-github:",
-			wantNotFound: true,
-		},
-		{
 			name:         "secretRef secret not found",
 			objects:      []ctrlClient.Object{testCodebase(), secretRefGitServer()},
 			wantErr:      "failed to get GitServer secret ci-github-app:",
@@ -301,13 +261,13 @@ func TestResolver_Errors(t *testing.T) {
 		},
 		{
 			name:    "empty token",
-			objects: []ctrlClient.Object{testCodebase(), legacyGitServer(), tokenSecret("ci-github", "")},
-			wantErr: "token is empty in GitServer secret ci-github",
+			objects: []ctrlClient.Object{testCodebase(), secretRefGitServer(), tokenSecret("ci-github-app", "")},
+			wantErr: "token is empty in GitServer secret ci-github-app",
 		},
 		{
 			name:    "token of white space only",
-			objects: []ctrlClient.Object{testCodebase(), legacyGitServer(), tokenSecret("ci-github", " \r\n")},
-			wantErr: "token is empty in GitServer secret ci-github",
+			objects: []ctrlClient.Object{testCodebase(), secretRefGitServer(), tokenSecret("ci-github-app", " \r\n")},
+			wantErr: "token is empty in GitServer secret ci-github-app",
 		},
 		{
 			name: "missing token key",
@@ -359,13 +319,28 @@ func TestResolver_ResolveRepositoryErrors(t *testing.T) {
 
 type countingReader struct {
 	ctrlClient.Reader
-	reads int
+	reads       int
+	secretReads int
+}
+
+func newCountingResolver(t *testing.T, objects ...ctrlClient.Object) (*Resolver, *countingReader) {
+	t.Helper()
+
+	resolver := newResolver(t, objects...)
+	reader := &countingReader{Reader: resolver.reader}
+	resolver.reader = reader
+
+	return resolver, reader
 }
 
 func (r *countingReader) Get(
 	ctx context.Context, key ctrlClient.ObjectKey, obj ctrlClient.Object, opts ...ctrlClient.GetOption,
 ) error {
 	r.reads++
+
+	if _, ok := obj.(*corev1.Secret); ok {
+		r.secretReads++
+	}
 
 	return r.Reader.Get(ctx, key, obj, opts...)
 }
@@ -390,9 +365,7 @@ func TestResolver_ResolveRepositoryRejectsUnsignedWebhookWithoutReads(t *testing
 			gitServer := secretRefGitServer()
 			gitServer.Spec.GitProvider = provider
 
-			resolver := newResolver(t, testCodebase(), gitServer, tokenSecret("ci-github-app", "token"))
-			reader := &countingReader{Reader: resolver.reader}
-			resolver.reader = reader
+			resolver, reader := newCountingResolver(t, testCodebase(), gitServer, tokenSecret("ci-github-app", "token"))
 
 			resolution, err := resolver.ResolveRepository(
 				context.Background(), testNamespace, "/org/my-app", Webhook{Provider: provider, Body: []byte("{}")},

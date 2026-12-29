@@ -132,16 +132,14 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 			header: map[string][]string{"X-Github-Event": {"pull_request"}},
 			body: `{"number": 1,
 				"repository": {"full_name": "Org/My-App", "name": "My-App", "owner": {"login": "Org"},
-					"ssh_url": "git@payload.example.com:payload/repo.git"},
+					"clone_url": "https://payload.example.com/payload/repo.git"},
 				"pull_request": {"base": {"ref": "master"}, "head": {"ref": "feature", "sha": "abc"}}}`,
 			gitURLPath: "/Org/My-App",
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "github-app"},
 				Spec: codebaseApi.GitServerSpec{
 					GitProvider: codebaseApi.GitProviderGithub,
-					GitHost:     "github.com",
-					GitUser:     "git",
-					HttpsPort:   443,
+					URL:         "https://github.com",
 					SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github-app"},
 				},
 			},
@@ -153,42 +151,39 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 			},
 		},
 		{
-			name: "gitlab with nameSshKeySecret",
+			name: "gitlab with secretRef and another port",
 			header: map[string][]string{
 				"X-Gitlab-Event": {"Merge Request Hook"},
 				"X-Gitlab-Token": {extensionTestWebhookSecret},
 			},
 			body: `{"project": {"path_with_namespace": "group/repo",
-					"git_ssh_url": "git@payload.example.com:payload/repo.git"},
+					"git_http_url": "https://payload.example.com/payload/repo.git"},
 				"object_attributes": {"target_branch": "master", "last_commit": {"id": "abc"}}}`,
 			gitURLPath: "/group/repo",
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "gitlab"},
 				Spec: codebaseApi.GitServerSpec{
-					GitProvider:      codebaseApi.GitProviderGitlab,
-					GitHost:          "gitlab.example.com",
-					GitUser:          "git",
-					SshPort:          2222,
-					NameSshKeySecret: "ci-gitlab",
+					GitProvider: codebaseApi.GitProviderGitlab,
+					URL:         "https://gitlab.example.com:8443",
+					SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gitlab"},
 				},
 			},
 			secret: extensionTestSecret("ci-gitlab"),
 			want: map[string]string{
 				"name":       "gitlab",
 				"secretName": "ci-gitlab",
-				"cloneUrl":   "ssh://git@gitlab.example.com:2222/group/repo",
+				"cloneUrl":   "https://gitlab.example.com:8443/group/repo.git",
 			},
 		},
 		{
-			name:       "gerrit with secretRef",
+			name:       "gerrit with secretRef that has no secret",
 			body:       `{"project": {"name": "team/demo"}, "change": {"branch": "master", "number": 7}}`,
 			gitURLPath: "/team/demo",
 			gitServer: &codebaseApi.GitServer{
 				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "gerrit"},
 				Spec: codebaseApi.GitServerSpec{
 					GitProvider: codebaseApi.GitProviderGerrit,
-					GitHost:     "gerrit.example.com",
-					HttpsPort:   443,
+					URL:         "https://gerrit.example.com",
 					SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gerrit"},
 				},
 			},
@@ -196,26 +191,6 @@ func TestEDPInterceptor_Process_GitServerExtensions(t *testing.T) {
 				"name":       "gerrit",
 				"secretName": "ci-gerrit",
 				"cloneUrl":   "https://gerrit.example.com/team/demo.git",
-			},
-		},
-		{
-			name:       "gerrit without a readable secret",
-			body:       `{"project": {"name": "demo"}, "change": {"branch": "master", "number": 7}}`,
-			gitURLPath: "/demo",
-			gitServer: &codebaseApi.GitServer{
-				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "gerrit"},
-				Spec: codebaseApi.GitServerSpec{
-					GitProvider:      codebaseApi.GitProviderGerrit,
-					GitHost:          "gerrit.example.com",
-					GitUser:          "edp-ci",
-					SshPort:          30020,
-					NameSshKeySecret: "ci-gerrit",
-				},
-			},
-			want: map[string]string{
-				"name":       "gerrit",
-				"secretName": "ci-gerrit",
-				"cloneUrl":   "ssh://edp-ci@gerrit.example.com:30020/demo",
 			},
 		},
 	}
@@ -279,7 +254,7 @@ func TestEDPInterceptor_Process_LogsUnreadableGitServerSecret(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "gitlab"},
 		Spec: codebaseApi.GitServerSpec{
 			GitProvider: codebaseApi.GitProviderGitlab,
-			GitHost:     "gitlab.example.com",
+			URL:         "https://gitlab.example.com",
 			SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gitlab-https"},
 		},
 	}
@@ -306,4 +281,81 @@ func TestEDPInterceptor_Process_LogsUnreadableGitServerSecret(t *testing.T) {
 	entries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
 	require.Len(t, entries, 1)
 	assert.Contains(t, entries[0].ContextMap()["error"], "failed to get GitServer secret ci-gitlab-https")
+}
+
+func TestEDPInterceptor_Process_RefusesGitServer(t *testing.T) {
+	t.Parallel()
+
+	const gitLabBody = `{"project": {"path_with_namespace": "group/repo"},
+		"object_attributes": {"target_branch": "master", "last_commit": {"id": "abc"}}}`
+
+	gitLabHeader := map[string][]string{
+		"X-Gitlab-Event": {"Merge Request Hook"},
+		"X-Gitlab-Token": {extensionTestWebhookSecret},
+	}
+
+	tests := []struct {
+		name    string
+		spec    codebaseApi.GitServerSpec
+		header  map[string][]string
+		body    string
+		wantErr string
+	}{
+		{
+			name:    "gitlab without secretRef",
+			spec:    codebaseApi.GitServerSpec{GitProvider: codebaseApi.GitProviderGitlab, URL: "https://git.example.com"},
+			header:  gitLabHeader,
+			body:    gitLabBody,
+			wantErr: "GitServer my-git has no secretRef",
+		},
+		{
+			name: "gitlab without url",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider: codebaseApi.GitProviderGitlab,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-git"},
+			},
+			header:  gitLabHeader,
+			body:    gitLabBody,
+			wantErr: "GitServer my-git has no url",
+		},
+		{
+			name: "gerrit with a refused url",
+			spec: codebaseApi.GitServerSpec{
+				GitProvider: codebaseApi.GitProviderGerrit,
+				URL:         "https://git.example.com/gerrit",
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-git"},
+			},
+			body:    `{"project": {"name": "group/repo"}, "change": {"branch": "master", "number": 7}}`,
+			wantErr: "GitServer my-git: spec.url must be",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			gitServer := &codebaseApi.GitServer{
+				ObjectMeta: metav1.ObjectMeta{Namespace: "default", Name: "my-git"},
+				Spec:       tt.spec,
+			}
+
+			core, logs := observer.New(zapcore.InfoLevel)
+
+			i := newInterceptorWithRealProcessors(t, zap.New(core).Sugar(), "",
+				append(extensionTestObjects(gitServer, "/group/repo"), extensionTestSecret("ci-git"))...)
+
+			resp := i.Process(context.Background(), &triggersv1.InterceptorRequest{
+				Body:    tt.body,
+				Header:  tt.header,
+				Context: &triggersv1.TriggerContext{TriggerID: "namespace/default/triggers/name"},
+			})
+
+			assert.False(t, resp.Continue)
+			assert.Empty(t, resp.Extensions)
+
+			entries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
+			require.Len(t, entries, 1)
+			assert.Contains(t, entries[0].ContextMap()["error"], tt.wantErr)
+		})
+	}
 }

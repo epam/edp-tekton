@@ -18,12 +18,12 @@ import (
 // marker and edits it instead of creating a duplicate, the recreate strategy
 // creates a new comment and deletes the marked stale ones. Gerrit is not
 // supported yet.
-func New(gitProvider, host, token string) (types.Provider, error) {
+func New(gitProvider, apiURL, token string) (types.Provider, error) {
 	switch gitProvider {
 	case codebaseApi.GitProviderGithub:
-		return github.New(host, token)
+		return github.New(apiURL, token)
 	case codebaseApi.GitProviderGitlab:
-		return gitlab.New(host, token), nil
+		return gitlab.New(apiURL, token), nil
 	case codebaseApi.GitProviderBitbucket:
 		return bitbucket.New(token), nil
 	default:
@@ -34,12 +34,12 @@ func New(gitProvider, host, token string) (types.Provider, error) {
 // NewCommitStatusSetter returns the types.CommitStatusSetter implementation
 // for the given git provider type. Gerrit is not supported: its review
 // reporting is vote-based.
-func NewCommitStatusSetter(gitProvider, host, token string) (types.CommitStatusSetter, error) {
+func NewCommitStatusSetter(gitProvider, apiURL, token string) (types.CommitStatusSetter, error) {
 	switch gitProvider {
 	case codebaseApi.GitProviderGithub:
-		return github.New(host, token)
+		return github.New(apiURL, token)
 	case codebaseApi.GitProviderGitlab:
-		return gitlab.New(host, token), nil
+		return gitlab.New(apiURL, token), nil
 	case codebaseApi.GitProviderBitbucket:
 		return bitbucket.New(token), nil
 	default:

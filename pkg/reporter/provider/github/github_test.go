@@ -303,7 +303,7 @@ func TestSetCommitStatusRejectsUnsupportedState(t *testing.T) {
 func TestSupportsCollapsibleSections(t *testing.T) {
 	t.Parallel()
 
-	p, err := New("github.com", "token")
+	p, err := New("https://api.github.com", "token")
 	require.NoError(t, err)
 
 	assert.True(t, p.SupportsCollapsibleSections(), "GitHub renders embedded HTML in markdown comments")

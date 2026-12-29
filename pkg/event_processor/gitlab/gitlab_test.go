@@ -51,11 +51,9 @@ func withGitServer(objects []client.Object) []client.Object {
 		&codebaseApi.GitServer{
 			ObjectMeta: metav1.ObjectMeta{Name: "gitlab", Namespace: "default"},
 			Spec: codebaseApi.GitServerSpec{
-				GitHost:          "gitlab.example.com",
-				GitProvider:      codebaseApi.GitProviderGitlab,
-				GitUser:          "git",
-				SshPort:          22,
-				NameSshKeySecret: "ci-gitlab",
+				URL:         "https://gitlab.example.com",
+				GitProvider: codebaseApi.GitProviderGitlab,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-gitlab"},
 			},
 		},
 		&corev1.Secret{
@@ -73,9 +71,9 @@ func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventIn
 	want.GitServer = &gitserver.Info{
 		Name:       "gitlab",
 		Provider:   codebaseApi.GitProviderGitlab,
-		Host:       "gitlab.example.com",
+		APIURL:     "https://gitlab.example.com",
 		SecretName: "ci-gitlab",
-		CloneURL:   "ssh://git@gitlab.example.com:22/o/r",
+		CloneURL:   "https://gitlab.example.com/o/r.git",
 		Token:      "gl-token",
 	}
 

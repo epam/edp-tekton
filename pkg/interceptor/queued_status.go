@@ -46,7 +46,7 @@ const (
 
 // commitStatusSetterFactory builds a commit status setter for a git provider;
 // it mirrors provider.NewCommitStatusSetter and exists for testability.
-type commitStatusSetterFactory func(gitProvider, host, token string) (types.CommitStatusSetter, error)
+type commitStatusSetterFactory func(gitProvider, apiURL, token string) (types.CommitStatusSetter, error)
 
 // queuedStatusReportingEnabled checks if the queuedStatusReporting interceptor
 // parameter is set to true.
@@ -84,7 +84,7 @@ func (i *EDPInterceptor) postQueuedCommitStatus(
 		return nil
 	}
 
-	setter, err := i.statusSetterFactory(info.Provider, info.Host, info.Token)
+	setter, err := i.statusSetterFactory(info.Provider, info.APIURL, info.Token)
 	if err != nil {
 		return fmt.Errorf("failed to create commit status setter: %w", err)
 	}

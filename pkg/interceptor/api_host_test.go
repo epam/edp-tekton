@@ -27,7 +27,7 @@ func TestEDPInterceptor_Process_GitHubEnterpriseHostWithPort(t *testing.T) {
 	})
 
 	gitServer := webhookTestGitServer(codebaseApi.GitProviderGithub)
-	gitServer.Spec.HttpsPort = 8443
+	gitServer.Spec.URL = "https://git.example.com:8443"
 
 	i := newInterceptorWithRealProcessors(
 		t, zap.NewNop().Sugar(), "",
@@ -61,7 +61,7 @@ func TestEDPInterceptor_Process_QueuedStatusHostWithPort(t *testing.T) {
 	t.Parallel()
 
 	gitServer := webhookTestGitServer(codebaseApi.GitProviderGitlab)
-	gitServer.Spec.HttpsPort = 8443
+	gitServer.Spec.URL = "https://git.example.com:8443"
 
 	i := newInterceptorWithRealProcessors(
 		t, zap.NewNop().Sugar(), "",
@@ -70,10 +70,10 @@ func TestEDPInterceptor_Process_QueuedStatusHostWithPort(t *testing.T) {
 
 	setter := &fakeStatusSetter{}
 
-	var gotHost string
+	var gotAPIURL string
 
-	i.statusSetterFactory = func(_, host, _ string) (types.CommitStatusSetter, error) {
-		gotHost = host
+	i.statusSetterFactory = func(_, apiURL, _ string) (types.CommitStatusSetter, error) {
+		gotAPIURL = apiURL
 
 		return setter, nil
 	}
@@ -91,5 +91,5 @@ func TestEDPInterceptor_Process_QueuedStatusHostWithPort(t *testing.T) {
 	require.True(t, resp.Continue, "status: %+v", resp.Status)
 
 	assert.Equal(t, 1, setter.calls)
-	assert.Equal(t, "git.example.com:8443", gotHost)
+	assert.Equal(t, "https://git.example.com:8443", gotAPIURL)
 }

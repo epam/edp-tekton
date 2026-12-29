@@ -56,20 +56,18 @@ func createTestKubeObjects() []client.Object {
 				Namespace: "default",
 			},
 			Spec: codebaseApi.GitServerSpec{
-				GitHost:          "github.com",
-				GitProvider:      codebaseApi.GitProviderGithub,
-				GitUser:          "git",
-				SshPort:          22,
-				NameSshKeySecret: "ssh-key-secret",
+				URL:         "https://github.com",
+				GitProvider: codebaseApi.GitProviderGithub,
+				SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 			},
 		},
 		&corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
-				Name:      "ssh-key-secret",
+				Name:      "ci-github",
 				Namespace: "default",
 			},
 			Data: map[string][]byte{
-				"token":        []byte("ssh-privatekey"),
+				"token":        []byte("gh-token"),
 				"secretString": []byte(testWebhookSecret),
 			},
 		},
@@ -84,10 +82,10 @@ func withWantGitServer(want *event_processor.EventInfo) *event_processor.EventIn
 	want.GitServer = &gitserver.Info{
 		Name:       "github",
 		Provider:   codebaseApi.GitProviderGithub,
-		Host:       "github.com",
-		SecretName: "ssh-key-secret",
-		CloneURL:   "ssh://git@github.com:22/o/r",
-		Token:      "ssh-privatekey",
+		APIURL:     "https://api.github.com",
+		SecretName: "ci-github",
+		CloneURL:   "https://github.com/o/r.git",
+		Token:      "gh-token",
 	}
 
 	return want
@@ -652,16 +650,14 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:          "github.com",
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitUser:          "git",
-						SshPort:          22,
-						NameSshKeySecret: "ssh-key-secret",
+						URL:         "https://github.com",
+						GitProvider: codebaseApi.GitProviderGithub,
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 					},
 				},
 				&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "ssh-key-secret",
+						Name:      "ci-github",
 						Namespace: "default",
 					},
 					Data: map[string][]byte{"secretString": []byte(testWebhookSecret)},
@@ -722,11 +718,9 @@ func TestGitHubEventProcessor_Process_CommentEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:          "github.com",
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitUser:          "git",
-						SshPort:          22,
-						NameSshKeySecret: "ssh-key-secret",
+						URL:         "https://github.com",
+						GitProvider: codebaseApi.GitProviderGithub,
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 					},
 				},
 			},
@@ -982,20 +976,18 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:          "github.com",
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitUser:          "git",
-						SshPort:          22,
-						NameSshKeySecret: "ssh-key-secret",
+						URL:         "https://github.com",
+						GitProvider: codebaseApi.GitProviderGithub,
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 					},
 				},
 				&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "ssh-key-secret",
+						Name:      "ci-github",
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						"token":        []byte("ssh-privatekey"),
+						"token":        []byte("gh-token"),
 						"secretString": []byte(testWebhookSecret),
 					},
 				},
@@ -1081,20 +1073,18 @@ func TestGitHubEventProcessor_Process_MergeEvent(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:          "github.com",
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitUser:          "git",
-						SshPort:          22,
-						NameSshKeySecret: "ssh-key-secret",
+						URL:         "https://github.com",
+						GitProvider: codebaseApi.GitProviderGithub,
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 					},
 				},
 				&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "ssh-key-secret",
+						Name:      "ci-github",
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						"token":        []byte("ssh-privatekey"),
+						"token":        []byte("gh-token"),
 						"secretString": []byte(testWebhookSecret),
 					},
 				},
@@ -1315,20 +1305,18 @@ func TestGitHubEventProcessor_Process(t *testing.T) {
 						Namespace: "default",
 					},
 					Spec: codebaseApi.GitServerSpec{
-						GitHost:          "github.com",
-						GitProvider:      codebaseApi.GitProviderGithub,
-						GitUser:          "git",
-						SshPort:          22,
-						NameSshKeySecret: "ssh-key-secret",
+						URL:         "https://github.com",
+						GitProvider: codebaseApi.GitProviderGithub,
+						SecretRef:   &codebaseApi.GitServerSecretRef{Name: "ci-github"},
 					},
 				},
 				&corev1.Secret{
 					ObjectMeta: metav1.ObjectMeta{
-						Name:      "ssh-key-secret",
+						Name:      "ci-github",
 						Namespace: "default",
 					},
 					Data: map[string][]byte{
-						"token":        []byte("ssh-privatekey"),
+						"token":        []byte("gh-token"),
 						"secretString": []byte(testWebhookSecret),
 					},
 				},

@@ -10,7 +10,7 @@ global:
 gitServers:
   my-bitbucket:
     gitProvider: bitbucket
-    host: bitbucket.com
+    url: https://bitbucket.org
     secretRef:
       name: ci-bitbucket
     quickLink:
@@ -48,16 +48,15 @@ gitServers:
     r = helm_template(config)
 
     gitserver = r["gitserver"]["my-bitbucket"]["spec"]
-    assert "bitbucket.com" == gitserver["gitHost"]
+    assert "https://bitbucket.org" == gitserver["url"]
     assert "bitbucket" == gitserver["gitProvider"]
-    assert 443 == gitserver["httpsPort"]
     assert {"name": "ci-bitbucket"} == gitserver["secretRef"]
     assert not {"gitUser", "nameSshKeySecret", "sshPort"} & gitserver.keys()
     assert "https://my-custom-ingress-name.example.com" == gitserver["webhookUrl"]
 
     guicklink = r["quicklink"]["my-bitbucket"]["spec"]
     assert "default" == guicklink["type"]
-    assert "https://bitbucket.com" == guicklink["url"]
+    assert "https://bitbucket.org" == guicklink["url"]
 
 def test_bitbucket_build_trigger():
     config = """

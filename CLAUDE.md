@@ -76,7 +76,9 @@ The interceptor receives VCS webhooks and enriches them with platform metadata:
 4. **GitServer Resolver** (pkg/gitserver/) reads the matching Codebase, its GitServer and the GitServer secret, and checks the webhook signature with `secretString` before any Git host call ([ADR 0001](docs/adr/0001-edp-interceptor-checks-webhook-signature.md)). Gerrit: no check
 5. **InterceptorResponse** returns enriched JSON with Codebase spec data to Tekton
 
-Timeout: 3 seconds per request
+Timeout: `interceptor.timeout`, default 8 seconds per event. An EventListener waits 10 seconds for the answer.
+
+Codebases, GitServers and Pipeline metadata come from an informer cache; a miss is read from the API server. Secrets, CodebaseBranches and a Codebase list without a label selector are always read from the API server.
 
 Fetch <https://tekton.dev/docs/triggers/> if more details on Tekton Triggers is required.
 

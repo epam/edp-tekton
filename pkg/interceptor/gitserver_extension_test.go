@@ -14,7 +14,6 @@ import (
 	gogithub "github.com/google/go-github/v81/github"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	tektonpipelineApi "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	triggersv1 "github.com/tektoncd/triggers/pkg/apis/triggers/v1beta1"
 	"go.uber.org/zap"
 	"go.uber.org/zap/zapcore"
@@ -22,7 +21,6 @@ import (
 	"google.golang.org/grpc/codes"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
@@ -54,12 +52,7 @@ func newInterceptorWithRealProcessors(
 ) *EDPInterceptor {
 	t.Helper()
 
-	scheme := runtime.NewScheme()
-	require.NoError(t, codebaseApi.AddToScheme(scheme))
-	require.NoError(t, corev1.AddToScheme(scheme))
-	require.NoError(t, tektonpipelineApi.AddToScheme(scheme))
-
-	client := fake.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
+	client := fake.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(objects...).Build()
 
 	return NewEDPInterceptor(
 		client,

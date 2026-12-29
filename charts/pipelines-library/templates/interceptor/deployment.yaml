@@ -53,6 +53,10 @@ spec:
               value: {{ include "edp-tekton.portalBaseUrl" . | quote }}
             - name: LOG_LEVEL
               value: {{ .Values.interceptor.logLevel | default "info" | quote }}
+            {{- with .Values.interceptor.timeout }}
+            - name: INTERCEPTOR_TIMEOUT
+              value: {{ . | quote }}
+            {{- end }}
             {{- if (.Values.interceptor.caCerts).enabled }}
             {{- include "edp-tekton.caCertsEnv" . | nindent 12 }}
             {{- end }}

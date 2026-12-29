@@ -16,6 +16,9 @@ spec:
     - ref:
         name: "edp"
         kind: NamespacedInterceptor
+      params:
+        - name: "pipelineType"
+          value: "build"
   bindings:
     - ref: gerrit-binding-build
   template:

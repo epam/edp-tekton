@@ -33,7 +33,7 @@ const (
 
 	// cancelInProgressTimeout bounds the whole best-effort cancellation so a slow
 	// API server cannot burn the interceptor's request budget: the webhook budget
-	// (executeTimeOut) is shared with postQueuedCommitStatus, which runs after
+	// (DefaultTimeout) is shared with postQueuedCommitStatus, which runs after
 	// this call.
 	cancelInProgressTimeout = time.Second
 )

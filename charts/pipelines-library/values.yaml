@@ -404,6 +404,9 @@ interceptor:
   # the full webhook request/response payloads.
   logLevel: info
 
+  # -- Time limit for one webhook event, a Go duration from 3s to 15s. Keep it below the flag -el-httpclient-responseheadertimeout of the Tekton Triggers controller (default 10 seconds): an EventListener drops an event without an answer in that time
+  timeout: 8s
+
   nameOverride: "tekton-interceptor"
 
   imagePullSecrets: []
@@ -447,14 +450,14 @@ interceptor:
   # -- Additional volume mounts
   extraVolumeMounts: []
 
-  # -- The resource limits and requests for the Tekton Interceptor
+  # -- The resource limits and requests for the Tekton Interceptor. The memory grows with the number of Codebases and Pipelines in the namespace: about 90Mi for 1000 Codebases and 750 Pipelines
   resources:
     limits:
-      memory: 60Mi
-      cpu: 70m
+      memory: 256Mi
+      cpu: 200m
     requests:
       cpu: 50m
-      memory: 40Mi
+      memory: 64Mi
 
   # -- Node labels for pod assignment
   nodeSelector: {}

@@ -28,10 +28,11 @@ def get_pipelinerun(trigger_template):
 def test_queue_disabled_by_default():
     r = helm_template(ALL_PROVIDERS)
 
-    edp = get_edp_interceptor(r["trigger"]["gitlab-review"])
-    assert "params" not in edp
-
     for provider in ["gitlab", "github", "bitbucket", "gerrit"]:
+        for kind in ["review", "build"]:
+            edp = get_edp_interceptor(r["trigger"][f"{provider}-{kind}"])
+            assert get_params(edp) == {"pipelineType": kind}, provider
+
         run = get_pipelinerun(r["triggertemplate"][f"{provider}-review-template"])
         assert "status" not in run["spec"], provider
 
@@ -48,14 +49,14 @@ pipelines:
 
     for provider in ["gitlab", "github", "bitbucket"]:
         edp = get_edp_interceptor(r["trigger"][f"{provider}-review"])
-        assert get_params(edp) == {"queuedStatusReporting": True}, provider
+        assert get_params(edp) == {"pipelineType": "review", "queuedStatusReporting": True}, provider
 
         build = get_edp_interceptor(r["trigger"][f"{provider}-build"])
-        assert "params" not in build, provider
+        assert get_params(build) == {"pipelineType": "build"}, provider
 
     # Gerrit review reporting is vote-based, the flag must not reach its trigger.
     gerrit = get_edp_interceptor(r["trigger"]["gerrit-review"])
-    assert "params" not in gerrit
+    assert get_params(gerrit) == {"pipelineType": "review"}
 
     # queue.enabled alone is status reporting only: the run lifecycle stays as-is.
     for provider in ["gitlab", "github", "bitbucket", "gerrit"]:
@@ -134,9 +135,10 @@ pipelines:
 
     edp = get_edp_interceptor(r["trigger"]["gitlab-review"])
     assert get_params(edp) == {
+        "pipelineType": "review",
         "cancelInProgress": True,
         "queuedStatusReporting": True,
     }
 
     gerrit = get_edp_interceptor(r["trigger"]["gerrit-review"])
-    assert get_params(gerrit) == {"cancelInProgress": True}
+    assert get_params(gerrit) == {"pipelineType": "review", "cancelInProgress": True}

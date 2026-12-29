@@ -17,6 +17,9 @@ spec:
     - ref:
         name: "edp"
         kind: NamespacedInterceptor
+      params:
+        - name: "pipelineType"
+          value: "build"
   bindings:
     - ref: bitbucket-binding-build
   template:

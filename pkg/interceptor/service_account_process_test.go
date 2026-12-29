@@ -37,6 +37,8 @@ import (
 const (
 	testBuildPipeline  = "build-pipeline"
 	testReviewPipeline = "review-pipeline"
+	testBuildSA        = "build-sa"
+	testReviewSA       = "review-sa"
 )
 
 type hangingStatusSetter struct{}
@@ -142,8 +144,8 @@ func TestEDPInterceptor_Execute_SlowBestEffortStepsKeepServiceAccount(t *testing
 			},
 		},
 		branchWithPipelines(),
-		annotatedPipeline(testBuildPipeline, "build-sa"),
-		annotatedPipeline(testReviewPipeline, "review-sa"),
+		annotatedPipeline(testBuildPipeline, testBuildSA),
+		annotatedPipeline(testReviewPipeline, testReviewSA),
 	)
 	i.statusSetterFactory = func(string, string, string) (types.CommitStatusSetter, error) {
 		return hangingStatusSetter{}, nil
@@ -157,7 +159,7 @@ func TestEDPInterceptor_Execute_SlowBestEffortStepsKeepServiceAccount(t *testing
 
 		assert.True(t, resp.Continue)
 		assert.Equal(t,
-			map[string]any{pipelineTypeBuild: "build-sa", pipelineTypeReview: "review-sa"},
+			map[string]any{pipelineTypeBuild: testBuildSA, pipelineTypeReview: testReviewSA},
 			resp.Extensions["serviceAccounts"])
 	})
 }
@@ -192,8 +194,8 @@ func TestEDPInterceptor_Execute_RefusesEventWhenPipelineReadFails(t *testing.T) 
 			},
 		},
 		branchWithPipelines(),
-		annotatedPipeline(testBuildPipeline, "build-sa"),
-		annotatedPipeline(testReviewPipeline, "review-sa"),
+		annotatedPipeline(testBuildPipeline, testBuildSA),
+		annotatedPipeline(testReviewPipeline, testReviewSA),
 		running,
 	)
 	i.statusSetterFactory = func(string, string, string) (types.CommitStatusSetter, error) {
@@ -288,8 +290,8 @@ func TestEDPInterceptor_Execute_ReadsPipelineAgainAfterError(t *testing.T) {
 					},
 				},
 				branchWithPipelines(),
-				annotatedPipeline(testBuildPipeline, "build-sa"),
-				annotatedPipeline(testReviewPipeline, "review-sa"),
+				annotatedPipeline(testBuildPipeline, testBuildSA),
+				annotatedPipeline(testReviewPipeline, testReviewSA),
 			)
 
 			synctest.Test(t, func(t *testing.T) {
@@ -297,7 +299,7 @@ func TestEDPInterceptor_Execute_ReadsPipelineAgainAfterError(t *testing.T) {
 
 				assert.True(t, resp.Continue)
 				assert.Equal(t,
-					map[string]any{pipelineTypeBuild: "build-sa", pipelineTypeReview: "review-sa"},
+					map[string]any{pipelineTypeBuild: testBuildSA, pipelineTypeReview: testReviewSA},
 					resp.Extensions["serviceAccounts"])
 			})
 		})
@@ -323,8 +325,8 @@ func TestEDPInterceptor_Execute_ShortAPIErrorDoesNotRefuseEvent(t *testing.T) {
 			},
 		},
 		branchWithPipelines(),
-		annotatedPipeline(testBuildPipeline, "build-sa"),
-		annotatedPipeline(testReviewPipeline, "review-sa"),
+		annotatedPipeline(testBuildPipeline, testBuildSA),
+		annotatedPipeline(testReviewPipeline, testReviewSA),
 	)
 
 	synctest.Test(t, func(t *testing.T) {
@@ -405,7 +407,7 @@ func TestEDPInterceptor_Execute_RefusesEventBeforeRequestLimitWhenPipelineReadHa
 					},
 				},
 				branchWithPipelines(),
-				annotatedPipeline(testBuildPipeline, "build-sa"),
+				annotatedPipeline(testBuildPipeline, testBuildSA),
 			)
 
 			synctest.Test(t, func(t *testing.T) {
@@ -413,7 +415,7 @@ func TestEDPInterceptor_Execute_RefusesEventBeforeRequestLimitWhenPipelineReadHa
 				resp := executeGitLabEvent(t, i, nil)
 
 				assert.False(t, resp.Continue)
-				assert.Less(t, time.Since(start), executeTimeOut)
+				assert.LessOrEqual(t, time.Since(start), serviceAccountsTimeout)
 			})
 
 			entries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
@@ -442,8 +444,8 @@ func TestEDPInterceptor_Process_RefusedBitbucketUpdateIsNotSkippedOnRedelivery(t
 
 	i, _ := newServiceAccountInterceptor(t, clientinterceptor.Funcs{},
 		branchWithPipelines(),
-		annotatedPipeline(testBuildPipeline, "build-sa"),
-		annotatedPipeline(testReviewPipeline, "review-sa"),
+		annotatedPipeline(testBuildPipeline, testBuildSA),
+		annotatedPipeline(testReviewPipeline, testReviewSA),
 	)
 	i.bitbucketProcessor = bitbucketProcessor(func(eventType string) *event_processor.EventInfo {
 		return bitbucketEventInfo(eventType, "sha1", "master")

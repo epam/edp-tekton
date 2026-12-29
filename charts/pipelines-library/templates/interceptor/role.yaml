@@ -49,8 +49,7 @@ rules:
   # Webhook enrichment: codebases and branches are selected by label (list);
   # codebases fall back to a full list-and-scan while codebases without the
   # gitUrlPathHash label exist. Git servers are fetched by name. Plain reads
-  # return spec and status inline, so no subresource grants are needed, and
-  # the binary opens no watches (direct client, no informer cache).
+  # return spec and status inline, so no subresource grants are needed.
   - verbs:
       - get
       - list
@@ -61,10 +60,22 @@ rules:
       - codebasebranches
       - gitservers
 
+  # For the cache of the interceptor
+  - verbs:
+      - watch
+    apiGroups:
+      - v2.edp.epam.com
+    resources:
+      - codebases
+      - gitservers
+
   # ServiceAccount discovery: read the app.edp.epam.com/service-account
-  # annotation from the Pipeline resolved for the event
+  # annotation from the Pipeline resolved for the event. `list` and `watch`
+  # are for the cache.
   - verbs:
       - get
+      - list
+      - watch
     apiGroups:
       - tekton.dev
     resources:

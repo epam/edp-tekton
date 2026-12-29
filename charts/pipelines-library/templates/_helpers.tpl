@@ -256,11 +256,12 @@ https://<git-host>/<repository>.git
 
 # Interceptor params for the "edp" interceptor reference of gitlab/github/bitbucket
 # review Triggers: cancellation of superseded runs and queued commit status reporting.
-# The Gerrit review Trigger sets only the cancelInProgress param, because Gerrit
+# The Gerrit review Trigger has no queuedStatusReporting param, because Gerrit
 # review reporting is vote-based and queued status reporting does not apply.
-{{- define "edp-tekton.reviewInterceptorParams" -}}
-{{- if or .Values.pipelines.cancelInProgress .Values.pipelines.queue.enabled }}
+{{- define "edp-tekton.reviewInterceptorParams" }}
       params:
+        - name: "pipelineType"
+          value: "review"
 {{- if .Values.pipelines.cancelInProgress }}
         - name: "cancelInProgress"
           value: true
@@ -268,7 +269,6 @@ https://<git-host>/<repository>.git
 {{- if .Values.pipelines.queue.enabled }}
         - name: "queuedStatusReporting"
           value: true
-{{- end }}
 {{- end }}
 {{- end -}}
 

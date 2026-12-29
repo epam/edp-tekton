@@ -22,6 +22,9 @@ spec:
     - ref:
         name: "edp"
         kind: NamespacedInterceptor
+      params:
+        - name: "pipelineType"
+          value: "build"
   bindings:
     - ref: github-binding-build
   template:

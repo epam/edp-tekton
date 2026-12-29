@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	tektonpipelineApi "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	"go.uber.org/zap"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -21,6 +20,7 @@ const (
 	// PipelineRuns should run as. Absent/empty falls back to the default.
 	serviceAccountAnnotation = "app.edp.epam.com/service-account"
 
+	pipelineTypeParam = "pipelineType"
 	pipelineTypeBuild = "build"
 
 	defaultSAEnv = "TEKTON_SA_DEFAULT"
@@ -29,7 +29,7 @@ const (
 
 	pipelineReadTimeout    = time.Second
 	pipelineReadRetryDelay = 200 * time.Millisecond
-	// serviceAccountsTimeout limits the reads of both Pipelines. Must be less than executeTimeOut.
+	// serviceAccountsTimeout limits all Pipeline reads of an event.
 	serviceAccountsTimeout = 2*pipelineReadTimeout + pipelineReadRetryDelay
 )
 
@@ -41,22 +41,32 @@ func newDefaultServiceAccount() string {
 	return defaultSA
 }
 
+// Without the parameter both types count: the webhook event does not tell a build from a review.
+func triggeredPipelineTypes(params map[string]any) []string {
+	switch pipelineType, _ := params[pipelineTypeParam].(string); pipelineType {
+	case pipelineTypeBuild, pipelineTypeReview:
+		return []string{pipelineType}
+	default:
+		return []string{pipelineTypeBuild, pipelineTypeReview}
+	}
+}
+
 // resolveServiceAccounts returns both "build" and "review" keys: TriggerBindings dereference
 // them unconditionally, so a missing key or empty value hard-fails the webhook event.
-// Both Pipelines are read because the event type does not tell a build from a review.
 func (i *EDPInterceptor) resolveServiceAccounts(
 	ctx context.Context,
 	log *zap.SugaredLogger,
 	ns string,
 	codebaseBranch *codebaseApi.CodebaseBranch,
+	pipelineTypes []string,
 ) (map[string]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, serviceAccountsTimeout)
 	defer cancel()
 
 	pipelines := getCodeBaseBranchPipelinesOrEmpty(codebaseBranch)
-	serviceAccounts := make(map[string]string, 2)
+	serviceAccounts := map[string]string{pipelineTypeBuild: i.defaultSA, pipelineTypeReview: i.defaultSA}
 
-	for _, pipelineType := range []string{pipelineTypeBuild, pipelineTypeReview} {
+	for _, pipelineType := range pipelineTypes {
 		serviceAccount, err := i.serviceAccountForPipeline(ctx, log, ns, pipelines[pipelineType])
 		if err != nil {
 			return nil, err
@@ -114,8 +124,7 @@ func (i *EDPInterceptor) getPipelineMetadata(
 
 	// The annotation lives in metadata, so a metadata-only read avoids pulling
 	// the full Pipeline spec on every webhook.
-	pipeline := &metav1.PartialObjectMetadata{}
-	pipeline.SetGroupVersionKind(tektonpipelineApi.SchemeGroupVersion.WithKind("Pipeline"))
+	pipeline := pipelineMetadata()
 
 	if err := i.client.Get(ctx, ctrlClient.ObjectKey{Namespace: ns, Name: name}, pipeline); err != nil {
 		return nil, err

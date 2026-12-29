@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	triggersApi "github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
+	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -14,7 +15,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
-func TestSecretService_CreateCertsSecret(t *testing.T) {
+func TestSecretService_EnsureCertsSecret(t *testing.T) {
 	t.Parallel()
 
 	scheme := runtime.NewScheme()
@@ -112,7 +113,8 @@ func TestSecretService_CreateCertsSecret(t *testing.T) {
 
 			s := NewSecretService(fakeClient)
 
-			gotCertData, err := s.CreateCertsSecret(context.Background(), tt.args.namespace, tt.args.interceptorName)
+			gotCertData, err := s.EnsureCertsSecret(
+				context.Background(), zap.NewNop().Sugar(), tt.args.namespace, tt.args.interceptorName)
 
 			tt.wantErr(t, err)
 			tt.wantCertData(t, gotCertData)

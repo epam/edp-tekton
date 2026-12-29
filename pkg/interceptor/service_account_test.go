@@ -231,7 +231,8 @@ func TestEDPInterceptor_ResolveServiceAccounts(t *testing.T) {
 				defaultSA: newDefaultServiceAccount(),
 			}
 
-			got, err := i.resolveServiceAccounts(context.Background(), zap.NewNop().Sugar(), "default", tt.codebaseBranch)
+			got, err := i.resolveServiceAccounts(
+				context.Background(), zap.NewNop().Sugar(), "default", tt.codebaseBranch, triggeredPipelineTypes(nil))
 			require.NoError(t, err)
 			assert.Equal(t, tt.want, got)
 			assert.Contains(t, got, pipelineTypeBuild, "serviceAccounts must always carry a build key")

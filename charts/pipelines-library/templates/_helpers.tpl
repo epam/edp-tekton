@@ -319,18 +319,6 @@ body.action in ['opened', 'synchronize', 'created']
 {{- end -}}
 
 {{/*
-hasKey, not a truth test: a secretRef with an empty value must fail the render,
-not fall back to ci-<provider>.
-*/}}
-{{- define "edp-tekton.gitServerSecretName" -}}
-{{- if hasKey . "secretRef" -}}
-{{- required "gitServers: secretRef.name is required" (.secretRef | default dict).name -}}
-{{- else -}}
-{{- default (printf "ci-%s" .gitProvider) .nameSshKeySecret -}}
-{{- end -}}
-{{- end -}}
-
-{{/*
 ci-<provider> is the name that the portal derives for its GitServers.
 */}}
 {{- define "edp-tekton.gitServerSecretNames" -}}
@@ -338,7 +326,7 @@ ci-<provider> is the name that the portal derives for its GitServers.
 {{- $providers := .Values.global.gitProviders | default list -}}
 {{- range $name, $server := .Values.gitServers -}}
 {{- if has $server.gitProvider $providers -}}
-{{- $names = append $names (include "edp-tekton.gitServerSecretName" $server) -}}
+{{- $names = append $names ($server.secretRef | default dict).name -}}
 {{- end -}}
 {{- end -}}
 {{- range $provider := $providers -}}

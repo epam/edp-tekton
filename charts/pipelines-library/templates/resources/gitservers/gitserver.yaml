@@ -1,12 +1,19 @@
 {{- range $name, $server := .Values.gitServers }}
 {{- if has $server.gitProvider $.Values.global.gitProviders }}
-{{- if not ($server.secretRef | default dict).name }}
-{{- $providerTitle := get (dict "github" "GitHub" "gitlab" "GitLab" "gerrit" "Gerrit" "bitbucket" "Bitbucket") $server.gitProvider }}
-{{- fail (printf "gitServers.%s: a %s GitServer requires secretRef.name. See the upgrade guide: https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18" $name $providerTitle) }}
+{{- $title := get (dict "github" "GitHub" "gitlab" "GitLab" "gerrit" "Gerrit" "bitbucket" "Bitbucket") $server.gitProvider }}
+{{- $guide := "See the upgrade guide: https://docs.kuberocketci.io/docs/operator-guide/upgrade/upgrade-krci-3.18" }}
+{{- $sshFields := list }}
+{{- range list "nameSshKeySecret" "gitUser" "sshPort" }}
+{{- /* A values overlay removes a field with null. */}}
+{{- if not (kindIs "invalid" (index $server .)) }}
+{{- $sshFields = append $sshFields . }}
 {{- end }}
-{{- /* A value test, not hasKey: a values overlay removes the SSH secret with null. */}}
-{{- if and (has $server.gitProvider (list "gitlab" "bitbucket")) $server.nameSshKeySecret }}
-{{- fail (printf "gitServers.%s: exactly one of secretRef and nameSshKeySecret must be set: remove nameSshKeySecret" $name) }}
+{{- end }}
+{{- if $sshFields }}
+{{- fail (printf "gitServers.%s: SSH is not supported: remove %s. A %s GitServer requires secretRef.name. %s" $name (join ", " $sshFields) $title $guide) }}
+{{- end }}
+{{- if not ($server.secretRef | default dict).name }}
+{{- fail (printf "gitServers.%s: a %s GitServer requires secretRef.name. %s" $name $title $guide) }}
 {{- end }}
 apiVersion: v2.edp.epam.com/v1
 kind: GitServer
@@ -22,14 +29,8 @@ spec:
   gitHost: {{ $server.host }}
   gitProvider: {{ $server.gitProvider }}
   httpsPort: {{ dig "httpsPort" "443" $server }}
-  {{- if hasKey $server "secretRef" }}
   secretRef:
-    name: {{ include "edp-tekton.gitServerSecretName" $server }}
-  {{- else }}
-  gitUser: {{ dig "gitUser" "git" $server }}
-  nameSshKeySecret: {{ include "edp-tekton.gitServerSecretName" $server }}
-  sshPort: {{ dig "sshPort" "22" $server }}
-  {{- end }}
+    name: {{ $server.secretRef.name }}
   skipWebhookSSLVerification: {{ $server.webhook.skipWebhookSSLVerification }}
   {{- if and (not (eq "gerrit" $server.gitProvider)) ($server.webhook.url) }}
   webhookUrl: {{ $server.webhook.url | quote }}

@@ -112,7 +112,7 @@ Gerrit: no event type filter, no signature check. BitBucket: no CEL filter.
   - `codebase`, `codebasebranch` (resource names)
   - `pipelines.build`, `pipelines.review` (from `CodebaseBranch.Spec`)
   - `pullRequest.*` (normalized PR metadata)
-  - `gitServer.name`, `gitServer.secretName`, `gitServer.cloneUrl` (from the `GitServer`; clone URL: HTTPS with `secretRef`, SSH with `nameSshKeySecret`; chart `gitServers`: GitHub, GitLab, Gerrit and BitBucket require `secretRef`, GitLab and BitBucket refuse `nameSshKeySecret`)
+  - `gitServer.name`, `gitServer.secretName`, `gitServer.cloneUrl` (from the `GitServer`; clone URL: HTTPS with `secretRef`, SSH with `nameSshKeySecret`; chart `gitServers`: each entry requires `secretRef`; `nameSshKeySecret`, `gitUser` and `sshPort` fail the render)
 
 **TriggerBinding** extracts parameters from:
 

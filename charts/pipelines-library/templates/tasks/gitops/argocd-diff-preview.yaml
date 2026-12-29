@@ -14,7 +14,7 @@ spec:
   params:
     - name: GITOPS_URL
       type: string
-      description: Clone URL of the GitOps repository, HTTPS or SSH. Used for the comment API host
+      description: HTTPS clone URL of the GitOps repository. Used for the comment API host
     - name: TARGET_REVISION
       type: string
       description: MR head SHA, rendered as the target revision

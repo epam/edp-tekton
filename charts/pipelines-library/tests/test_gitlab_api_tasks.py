@@ -42,9 +42,8 @@ def _run(rendered, tmp_path, task, workspace=None, fallback=None, status=201, **
         ("https://gitlab.com/group/app.git", "gitlab.com"),
         ("https://git.example.com:8443/group/app.git", "git.example.com:8443"),
         ("https://user@git.example.com:8443/group/app.git", "git.example.com:8443"),
-        ("ssh://git@git.example.com:2222/group/app", "git.example.com"),
-        ("git@git.example.com:group/app.git", "git.example.com"),
         ("gitlab.com", "gitlab.com"),
+        ("git.example.com:8443", "git.example.com:8443"),
     ],
 )
 def test_api_host_is_taken_from_the_url(rendered, tmp_path, task, source_url, host):
@@ -61,15 +60,20 @@ def test_api_host_is_taken_from_the_url(rendered, tmp_path, task, source_url, ho
 @pytest.mark.parametrize(
     "source_url",
     ["", "https:///group/app.git", "https://", "https://[git.example.com/group/app.git",
-     "https://git.example.com:port/group/app.git"],
+     "https://git.example.com:port/group/app.git", "http://git.example.com/group/app.git",
+     "ssh://git@git.example.com:2222/group/app", "git@git.example.com:group/app.git",
+     "git@git.example.com", "git.example.com:group/app.git", "git.example.com:/srv/app.git"],
 )
-def test_url_without_a_host_fails_before_the_request(rendered, tmp_path, task, source_url):
+def test_unusable_url_fails_before_the_request(rendered, tmp_path, task, source_url):
     code, output, requests = _run(
         rendered, tmp_path, task, workspace={"token": TOKEN}, GITLAB_HOST_URL=source_url
     )
 
     assert code == 1
-    assert "No usable host in GITLAB_HOST_URL" in output
+    assert (
+        "No usable host in GITLAB_HOST_URL: an https:// URL or a host name is necessary, "
+        "SSH is not supported"
+    ) in output
     assert "Traceback" not in output
     assert not requests
 

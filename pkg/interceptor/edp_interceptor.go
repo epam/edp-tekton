@@ -30,7 +30,13 @@ import (
 )
 
 const (
-	executeTimeOut = 3 * time.Second
+	timeoutEnv = "INTERCEPTOR_TIMEOUT"
+	// DefaultTimeout is less than the time that an EventListener waits for the answer: 10 s, the default of
+	// -el-httpclient-responseheadertimeout in the Tekton Triggers controller.
+	DefaultTimeout = 8 * time.Second
+	minTimeout     = 3 * time.Second
+	// MaxTimeout is less than the write timeout of the HTTP server.
+	MaxTimeout = 15 * time.Second
 )
 
 // Redacted in the request log. Canonical form.
@@ -53,6 +59,7 @@ type EDPInterceptor struct {
 	portalBaseURL       string
 	deduper             *reviewDeduper
 	defaultSA           string
+	timeout             time.Duration
 }
 
 // NewEDPInterceptor creates a new EDPInterceptor.
@@ -75,12 +82,34 @@ func NewEDPInterceptor(
 		portalBaseURL:       os.Getenv(portalBaseURLEnv),
 		deduper:             newReviewDeduper(),
 		defaultSA:           newDefaultServiceAccount(),
+		timeout:             newTimeout(l),
 	}
+}
+
+func newTimeout(log *zap.SugaredLogger) time.Duration {
+	value := os.Getenv(timeoutEnv)
+	if value == "" {
+		return DefaultTimeout
+	}
+
+	timeout, err := time.ParseDuration(value)
+	if err != nil {
+		log.Errorf("%s is not a duration, using %s: %s", timeoutEnv, DefaultTimeout, err)
+
+		return DefaultTimeout
+	}
+
+	permitted := min(max(timeout, minTimeout), MaxTimeout)
+	if permitted != timeout {
+		log.Errorf("%s %s is not between %s and %s, using %s", timeoutEnv, timeout, minTimeout, MaxTimeout, permitted)
+	}
+
+	return permitted
 }
 
 // Execute executes the interceptor.
 func (i *EDPInterceptor) Execute(r *http.Request) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(r.Context(), executeTimeOut)
+	ctx, cancel := context.WithTimeout(r.Context(), i.timeout)
 	defer cancel()
 
 	var body bytes.Buffer
@@ -214,7 +243,8 @@ func (i *EDPInterceptor) Process(
 	// A read that can refuse the event must precede the deduper record, which skips a later
 	// Bitbucket update with the same head, and the best-effort steps, which cancel older runs
 	// and can use up the time of the request.
-	serviceAccounts, err := i.resolveServiceAccounts(ctx, log, ns, codebaseBranch)
+	serviceAccounts, err := i.resolveServiceAccounts(
+		ctx, log, ns, codebaseBranch, triggeredPipelineTypes(r.InterceptorParams))
 	if err != nil {
 		return fail(log, codes.Internal, err)
 	}

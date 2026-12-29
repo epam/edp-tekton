@@ -1,4 +1,4 @@
-from .helpers import helm_template
+from .helpers import container_env, helm_template
 
 ALL_PROVIDERS = """
 global:
@@ -95,11 +95,10 @@ def test_interceptor_reads_pipelines():
         if "pipelines" in rule["resources"] and "tekton.dev" in rule["apiGroups"]
     ]
     assert len(pipeline_rules) == 1
-    assert pipeline_rules[0]["verbs"] == ["get"]
+    assert sorted(pipeline_rules[0]["verbs"]) == ["get", "list", "watch"]
 
     container = r["deployment"]["tekton-interceptor"]["spec"]["template"]["spec"]["containers"][0]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    assert env["TEKTON_SA_DEFAULT"] == "tekton-unprivileged"
+    assert container_env(container)["TEKTON_SA_DEFAULT"] == "tekton-unprivileged"
 
 
 def test_unprivileged_service_account_has_no_token_and_no_bindings():
@@ -132,5 +131,4 @@ tekton:
             assert tt_param(tt, "serviceAccount")["default"] == "tekton"
 
     container = r["deployment"]["tekton-interceptor"]["spec"]["template"]["spec"]["containers"][0]
-    env = {e["name"]: e.get("value") for e in container["env"]}
-    assert env["TEKTON_SA_DEFAULT"] == "tekton"
+    assert container_env(container)["TEKTON_SA_DEFAULT"] == "tekton"

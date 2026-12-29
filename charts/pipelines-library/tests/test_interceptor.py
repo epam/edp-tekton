@@ -1,4 +1,4 @@
-from .helpers import helm_template
+from .helpers import container_env, helm_template
 
 
 def secret_rules(r):
@@ -218,3 +218,44 @@ interceptor:
         if rule.get("resourceNames") != ["tekton-edp-interceptor-certs"]
     ][0]
     assert git_server_rule["resourceNames"] == ["ci-github"]
+
+
+def interceptor_container(config=""):
+    r = helm_template(config, show_only=["templates/interceptor/deployment.yaml"])
+    (container,) = r["deployment"]["tekton-interceptor"]["spec"]["template"]["spec"]["containers"]
+    return container
+
+
+def test_interceptor_limits_have_defaults():
+    container = interceptor_container()
+
+    assert container_env(container)["INTERCEPTOR_TIMEOUT"] == "8s"
+    assert container["resources"] == {
+        "limits": {"cpu": "200m", "memory": "256Mi"},
+        "requests": {"cpu": "50m", "memory": "64Mi"},
+    }
+
+
+def test_interceptor_limits_are_values():
+    container = interceptor_container("""
+interceptor:
+  timeout: 5s
+  resources:
+    limits:
+      cpu: "1"
+""")
+
+    assert container_env(container)["INTERCEPTOR_TIMEOUT"] == "5s"
+    assert container["resources"]["limits"] == {"cpu": "1", "memory": "256Mi"}
+
+
+def test_interceptor_without_a_time_limit_value_uses_its_own_default():
+    assert "INTERCEPTOR_TIMEOUT" not in container_env(interceptor_container("interceptor: {timeout: null}"))
+
+
+def test_interceptor_can_watch_the_objects_that_it_caches():
+    r = helm_template("", show_only=["templates/interceptor/role.yaml"])
+    rules = r["role"]["tekton-triggers-edp-interceptor"]["rules"]
+    watched = {resource for rule in rules if "watch" in rule["verbs"] for resource in rule["resources"]}
+
+    assert watched == {"codebases", "gitservers", "pipelines"}

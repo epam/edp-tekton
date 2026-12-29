@@ -24,3 +24,7 @@ def helm_template(config, show_only=()):
         helm_chart = yaml.load_all(output, Loader=yaml.FullLoader)
 
         return kind_builder(helm_chart)
+
+
+def container_env(container):
+    return {e["name"]: e.get("value") for e in container["env"]}

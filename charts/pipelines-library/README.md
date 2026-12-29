@@ -107,7 +107,7 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 | interceptor.nodeSelector | object | `{}` | Node labels for pod assignment |
 | interceptor.podAnnotations | object | `{}` |  |
 | interceptor.podSecurityContext | object | `{}` |  |
-| interceptor.resources | object | `{"limits":{"cpu":"70m","memory":"60Mi"},"requests":{"cpu":"50m","memory":"40Mi"}}` | The resource limits and requests for the Tekton Interceptor |
+| interceptor.resources | object | `{"limits":{"cpu":"200m","memory":"256Mi"},"requests":{"cpu":"50m","memory":"64Mi"}}` | The resource limits and requests for the Tekton Interceptor. The memory grows with the number of Codebases and Pipelines in the namespace: about 90Mi for 1000 Codebases and 750 Pipelines |
 | interceptor.securityContext.allowPrivilegeEscalation | bool | `false` |  |
 | interceptor.securityContext.capabilities.drop[0] | string | `"ALL"` |  |
 | interceptor.securityContext.readOnlyRootFilesystem | bool | `true` |  |
@@ -116,6 +116,7 @@ Follows [Tekton Interceptor](https://tekton.dev/vault/triggers-main/clusterinter
 | interceptor.securityContext.runAsUser | int | `65532` |  |
 | interceptor.serviceAccount.annotations | object | `{}` | Annotations to add to the service account |
 | interceptor.serviceAccount.name | string | `""` | If not set, a name is generated using the fullname template |
+| interceptor.timeout | string | `"8s"` | Time limit for one webhook event, a Go duration from 3s to 15s. Keep it below the flag -el-httpclient-responseheadertimeout of the Tekton Triggers controller (default 10 seconds): an EventListener drops an event without an answer in that time |
 | interceptor.tolerations | list | `[]` | Toleration labels for pod assignment |
 | kaniko.customCert | bool | `false` | Save cert in secret "custom-ca-certificates" with key ca.crt |
 | kaniko.image.repository | string | `"gcr.io/kaniko-project/executor"` |  |

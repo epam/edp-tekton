@@ -20,6 +20,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
+	ctrlCache "sigs.k8s.io/controller-runtime/pkg/cache"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
 
 	codebaseApiV1 "github.com/epam/edp-codebase-operator/v2/api/v1"
@@ -34,11 +35,14 @@ import (
 
 const (
 	// httpsPort is the port where the interceptor service listens. Use 8443 as it does not require root privileges.
-	httpsPort       = 8443
-	readTimeout     = 5 * time.Second
-	writeTimeout    = 20 * time.Second
-	idleTimeout     = 60 * time.Second
-	shutDownTimeout = 5 * time.Second
+	httpsPort    = 8443
+	readTimeout  = 5 * time.Second
+	writeTimeout = 20 * time.Second
+	idleTimeout  = 60 * time.Second
+	// The Service can send events to a Pod that ends until each node knows the new endpoints.
+	// endpointDelay and shutDownTimeout together: less than the grace period of the Pod, 30 seconds.
+	endpointDelay   = 5 * time.Second
+	shutDownTimeout = interceptor.MaxTimeout
 )
 
 type edpInterceptorHandler struct {
@@ -80,33 +84,38 @@ func main() {
 		logger.Fatalf("Failed to get client: %v", err)
 	}
 
-	secretService := interceptor.NewSecretService(client)
-
 	ctx := context.Background()
 
-	certData, err := secretService.CreateCertsSecret(ctx, conf.Namespace, conf.InterceptorName)
+	cache, err := ctrlCache.New(clusterConfig, interceptor.CacheOptions(scheme, conf.Namespace))
 	if err != nil {
-		logger.Fatalf("Failed to create certs secret: %v", err)
+		logger.Fatalf("Failed to create the cache: %v", err)
 	}
 
-	logger.Infof("The secret %s was populated with certs ", interceptor.SecretCertsName)
+	eventClient := interceptor.NewCachedClient(ctx, logger, client, cache)
+
+	secretService := interceptor.NewSecretService(client)
+
+	certData, err := secretService.EnsureCertsSecret(ctx, logger, conf.Namespace, conf.InterceptorName)
+	if err != nil {
+		logger.Fatalf("Failed to get the serving certificate: %v", err)
+	}
 
 	if err = secretService.UpdateCABundle(ctx, conf.Namespace, conf.InterceptorName, certData.CaCert); err != nil {
 		logger.Fatalf("Failed to update cABundle: %v", err)
 	}
 
-	logger.Infof("Interceptor %s caBundle updated successfully", conf.InterceptorName)
+	logger.Infof("Interceptor %s has the caBundle of the serving certificate", conf.InterceptorName)
 
 	mux := http.NewServeMux()
 	mux.Handle(
 		"/",
 		&edpInterceptorHandler{
 			EDPInterceptor: interceptor.NewEDPInterceptor(
-				client,
-				github.NewEventProcessor(client, &github.EventProcessorOptions{Logger: logger}),
-				gitlab.NewEventProcessor(client, logger),
-				gerrit.NewEventProcessor(client, logger),
-				bitbucket.NewEventProcessor(client, &bitbucket.EventProcessorOptions{Logger: logger}),
+				eventClient,
+				github.NewEventProcessor(eventClient, &github.EventProcessorOptions{Logger: logger}),
+				gitlab.NewEventProcessor(eventClient, logger),
+				gerrit.NewEventProcessor(eventClient, logger),
+				bitbucket.NewEventProcessor(eventClient, &bitbucket.EventProcessorOptions{Logger: logger}),
 				logger,
 			),
 			Logger: logger,
@@ -148,7 +157,8 @@ func main() {
 
 	<-done
 
-	logger.Info("Server stopped")
+	logger.Infof("Stopping the server in %s", endpointDelay)
+	time.Sleep(endpointDelay)
 
 	ctx, cancel := context.WithTimeout(context.Background(), shutDownTimeout)
 	defer cancel()

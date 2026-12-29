@@ -16,8 +16,10 @@ spec:
     - ref:
         name: "edp"
         kind: NamespacedInterceptor
-{{- if .Values.pipelines.cancelInProgress }}
       params:
+        - name: "pipelineType"
+          value: "review"
+{{- if .Values.pipelines.cancelInProgress }}
         - name: "cancelInProgress"
           value: true
 {{- end }}

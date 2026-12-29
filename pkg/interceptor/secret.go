@@ -1,16 +1,21 @@
 package interceptor
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"time"
 
 	triggersApi "github.com/tektoncd/triggers/pkg/apis/triggers/v1alpha1"
+	"go.uber.org/zap"
 	corev1 "k8s.io/api/core/v1"
-	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	certresources "knative.dev/pkg/webhook/certificates/resources"
 	ctrlClient "sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 )
 
 const (
@@ -21,8 +26,9 @@ const (
 	// SecretServerCert is the name of the key associated with the secret's public key.
 	secretServerCert = "server-cert.pem"
 	// SecretCACert is the name of the key associated with the certificate of the CA for the keypair.
-	secretCACert = "ca-cert.pem"
-	decade       = 100 * 365 * 24 * time.Hour
+	secretCACert    = "ca-cert.pem"
+	decade          = 100 * 365 * 24 * time.Hour
+	certRenewBefore = 30 * 24 * time.Hour
 )
 
 type CertData struct {
@@ -35,6 +41,27 @@ func NewCertData(serverKey, serverCert, caCert []byte) *CertData {
 	return &CertData{ServerKey: serverKey, ServerCert: serverCert, CaCert: caCert}
 }
 
+// An EventListener trusts only CaCert and connects to the service host.
+func (d *CertData) check(host string, now time.Time) error {
+	pair, err := tls.X509KeyPair(d.ServerCert, d.ServerKey)
+	if err != nil {
+		return fmt.Errorf("failed to load the certificate and its key: %w", err)
+	}
+
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(d.CaCert) {
+		return errors.New("no CA certificate")
+	}
+
+	for _, at := range []time.Time{now, now.Add(certRenewBefore)} {
+		if _, err := pair.Leaf.Verify(x509.VerifyOptions{DNSName: host, Roots: roots, CurrentTime: at}); err != nil {
+			return fmt.Errorf("failed to verify the certificate for %s: %w", at.Format(time.DateOnly), err)
+		}
+	}
+
+	return nil
+}
+
 type SecretService struct {
 	client ctrlClient.Client
 }
@@ -43,12 +70,11 @@ func NewSecretService(client ctrlClient.Client) *SecretService {
 	return &SecretService{client: client}
 }
 
-// CreateCertsSecret creates and returns a CA certificate and certificate and key for the server.
-// serverKey and serverCert are used by the server to establish trust for clients, CA certificate is used by the
-// client to verify the server authentication chain. Certificates are based on Interceptor spec.
-// After generation all certificates are stored in secret: SecretCertsName.
-func (s *SecretService) CreateCertsSecret(
+// EnsureCertsSecret keeps a usable certificate: an EventListener reads a new CA only once a minute, and until
+// then each event fails.
+func (s *SecretService) EnsureCertsSecret(
 	ctx context.Context,
+	log *zap.SugaredLogger,
 	namespace,
 	interceptorName string,
 ) (*CertData, error) {
@@ -59,52 +85,43 @@ func (s *SecretService) CreateCertsSecret(
 		return nil, fmt.Errorf("failed to get Interceptor: %w", err)
 	}
 
-	serKey, serCert, cacert, err := certresources.CreateCerts(
-		ctx,
-		interceptor.Spec.ClientConfig.Service.Name,
-		interceptor.Spec.ClientConfig.Service.Namespace,
-		time.Now().Add(decade),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create certs: %w", err)
-	}
+	service := interceptor.Spec.ClientConfig.Service
+	host := fmt.Sprintf("%s.%s.svc", service.Name, service.Namespace)
+	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: SecretCertsName}}
 
-	certData := NewCertData(serKey, serCert, cacert)
+	var certData *CertData
 
-	secret := &corev1.Secret{}
+	result, err := controllerutil.CreateOrUpdate(ctx, s.client, secret, func() error {
+		certData = NewCertData(secret.Data[secretServerKey], secret.Data[secretServerCert], secret.Data[secretCACert])
 
-	err = s.client.Get(ctx, ctrlClient.ObjectKey{Namespace: namespace, Name: SecretCertsName}, secret)
-	if err != nil {
-		if k8serrors.IsNotFound(err) {
-			secret.ObjectMeta = metav1.ObjectMeta{
-				Namespace: namespace,
-				Name:      SecretCertsName,
-			}
-			secret.Data = map[string][]byte{
-				secretServerKey:  serKey,
-				secretServerCert: serCert,
-				secretCACert:     cacert,
-			}
-			secret.Type = corev1.SecretTypeOpaque
-
-			if err = s.client.Create(ctx, secret); err != nil {
-				return nil, fmt.Errorf("failed to create secret: %w", err)
-			}
-
-			return certData, nil
+		checkErr := certData.check(host, time.Now())
+		if checkErr == nil {
+			return nil
 		}
 
-		return nil, fmt.Errorf("failed to get secret: %w", err)
+		log.Infof("Creating a new certificate, the secret %s has no usable one: %s", SecretCertsName, checkErr)
+
+		serverKey, serverCert, caCert, err := certresources.CreateCerts(
+			ctx, service.Name, service.Namespace, time.Now().Add(decade),
+		)
+		if err != nil {
+			return fmt.Errorf("failed to create certs: %w", err)
+		}
+
+		certData = NewCertData(serverKey, serverCert, caCert)
+		secret.Data = map[string][]byte{
+			secretServerKey:  serverKey,
+			secretServerCert: serverCert,
+			secretCACert:     caCert,
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create or update secret %s: %w", SecretCertsName, err)
 	}
 
-	secret.Data = map[string][]byte{
-		secretServerKey:  serKey,
-		secretServerCert: serCert,
-		secretCACert:     cacert,
-	}
-	if err = s.client.Update(ctx, secret); err != nil {
-		return nil, fmt.Errorf("failed to update secret: %w", err)
-	}
+	log.Infof("Certificate of the secret %s: %s", SecretCertsName, result)
 
 	return certData, nil
 }
@@ -121,6 +138,10 @@ func (s *SecretService) UpdateCABundle(
 	err := s.client.Get(ctx, ctrlClient.ObjectKey{Namespace: namespace, Name: interceptorName}, interceptor)
 	if err != nil {
 		return fmt.Errorf("failed to get Interceptor: %w", err)
+	}
+
+	if bytes.Equal(interceptor.Spec.ClientConfig.CaBundle, ca) {
+		return nil
 	}
 
 	interceptor.Spec.ClientConfig.CaBundle = ca

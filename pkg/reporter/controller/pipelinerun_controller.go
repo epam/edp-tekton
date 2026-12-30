@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	tektonpipelineApi "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	k8sErrors "k8s.io/apimachinery/pkg/api/errors"
@@ -28,6 +29,10 @@ import (
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 	"github.com/epam/edp-tekton/pkg/reporter/secretmask"
 )
+
+// publishTimeout limits one UpsertComment call: the pages of the comment list, the retries and the deletes.
+// The controller has one worker, so a call that does not end stops all reports.
+const publishTimeout = 2 * time.Minute
 
 // ProviderFactory builds a git provider client; injectable for tests.
 type ProviderFactory func(gitProvider, apiURL, token string) (types.Provider, error)
@@ -157,7 +162,7 @@ func (r *PipelineRunReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	if err := r.report(ctx, pipelineRun); err != nil {
 		permErr := &permanentError{}
 		if errors.As(err, &permErr) {
-			logger.Info("Skipping PipelineRun report: not supported", "reason", err.Error())
+			logger.Info("Skipping PipelineRun report: a retry cannot publish it", "reason", err.Error())
 
 			// Mark it handled so an unsupported/misconfigured run (e.g. a Gerrit
 			// review, which has no provider yet) is not re-reconciled and
@@ -275,7 +280,10 @@ func (r *PipelineRunReconciler) report(ctx context.Context, pipelineRun *tektonp
 		reporter.MaxCommentBytes,
 	)
 
-	if err := gitProvider.UpsertComment(ctx, pullRequest, types.Comment{
+	publishCtx, cancel := context.WithTimeout(ctx, publishTimeout)
+	defer cancel()
+
+	if err := gitProvider.UpsertComment(publishCtx, pullRequest, types.Comment{
 		Marker:   marker,
 		Body:     body,
 		Strategy: r.config.CommentStrategy,
@@ -289,6 +297,10 @@ func (r *PipelineRunReconciler) report(ctx context.Context, pipelineRun *tektonp
 			log.FromContext(ctx).Error(err, "Failed to clean up stale report comments")
 
 			return nil
+		}
+
+		if errors.Is(err, types.ErrCommentListLimit) {
+			err = permanent(err)
 		}
 
 		return fmt.Errorf("failed to publish report comment: %w", err)

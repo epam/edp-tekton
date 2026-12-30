@@ -129,6 +129,10 @@ func (i *EDPInterceptor) Execute(r *http.Request) ([]byte, error) {
 		return nil, badRequest(fmt.Errorf("failed to parse body as InterceptorRequest: %w", err))
 	}
 
+	if ireq.Context == nil {
+		return nil, badRequest(errors.New("InterceptorRequest has no context"))
+	}
+
 	log := i.requestLogger(&ireq)
 	logRequest(log, &ireq)
 
@@ -175,14 +179,10 @@ func logRequest(log *zap.SugaredLogger, r *triggersv1.InterceptorRequest) {
 // EventListener logs the same eventID and stamps it on the PipelineRuns it
 // creates as the triggers.tekton.dev/triggers-eventid label.
 func (i *EDPInterceptor) requestLogger(r *triggersv1.InterceptorRequest) *zap.SugaredLogger {
-	if r.Context == nil {
-		return i.logger
-	}
-
 	return i.logger.With("eventID", r.Context.EventID, "trigger", r.Context.TriggerID)
 }
 
-// Process processes the interceptor request.
+// Process processes the interceptor request. r.Context must not be nil.
 func (i *EDPInterceptor) Process(
 	ctx context.Context,
 	r *triggersv1.InterceptorRequest,

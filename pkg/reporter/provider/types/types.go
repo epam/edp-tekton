@@ -1,7 +1,10 @@
 // Package types holds the contracts shared by all git provider implementations.
 package types
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 type PullRequestRef struct {
 	// RepoFullName is the full repository path, e.g. org/repo or group/subgroup/repo.
@@ -40,6 +43,9 @@ type Comment struct {
 
 	Strategy CommentStrategy
 }
+
+// ErrCommentListLimit marks a comment list that is too long to read. A retry reads the same list.
+var ErrCommentListLimit = errors.New("the list is longer than the limit")
 
 // CleanupError reports that the new comment was published but deleting stale
 // report comments failed. Publishing succeeded, so callers must treat the

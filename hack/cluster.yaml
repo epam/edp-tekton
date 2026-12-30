@@ -20,11 +20,11 @@ kubeadmConfigPatchesJSON6902:
 nodes:
 # the control plane node config
 - role: control-plane
-  image: kindest/node:v1.26.3@sha256:61b92f38dff6ccc29969e7aa154d34e38b89443af1a2c14e6cfbd2df6419c66f
+  image: kindest/node:v1.34.3
 # the three workers
 - role: worker
-  image: kindest/node:v1.26.3@sha256:61b92f38dff6ccc29969e7aa154d34e38b89443af1a2c14e6cfbd2df6419c66f
+  image: kindest/node:v1.34.3
 # - role: worker
-#   image: kindest/node:v1.26.3@sha256:61b92f38dff6ccc29969e7aa154d34e38b89443af1a2c14e6cfbd2df6419c66f
+#   image: kindest/node:v1.34.3
 # - role: worker
-#   image: kindest/node:v1.26.3@sha256:61b92f38dff6ccc29969e7aa154d34e38b89443af1a2c14e6cfbd2df6419c66f
+#   image: kindest/node:v1.34.3

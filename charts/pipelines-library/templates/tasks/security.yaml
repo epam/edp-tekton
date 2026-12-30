@@ -118,18 +118,6 @@ spec:
       securityContext:
         runAsUser: 0
     - env:
-        - name: API_TOKEN
-          valueFrom:
-            secretKeyRef:
-              name: $(params.ci-dependency-track)
-              key: token
-              optional: true
-        - name: DEPTRACK_URL
-          valueFrom:
-            secretKeyRef:
-              name: $(params.ci-dependency-track)
-              key: url
-              optional: true
         - name: PROJECT_NAME
           value: $(params.CODEBASE_NAME)
         - name: PROJECT_BRANCH
@@ -142,9 +130,7 @@ spec:
 
         set -e
 
-        set +x
-
-        /opt/cdxgen/bin/cdxgen.js --api-key=$API_TOKEN --server-url=$DEPTRACK_URL --project-name=$PROJECT_NAME --project-version=$PROJECT_BRANCH --print
+        /opt/cdxgen/bin/cdxgen.js --output=/workspace/bom.json --project-name=$PROJECT_NAME --project-version=$PROJECT_BRANCH --print
       workingDir: $(workspaces.source.path)
     - name: upload-report
       image: $(params.BASE_IMAGE)
@@ -241,4 +227,33 @@ spec:
         SCAN_REPORT_URL="${DD_HOST_URL}/engagement/${ENGAGEMENT_ID}"
 
         printf "%s" "${SCAN_REPORT_URL}" > "$(results.SCAN_REPORT_URL.path)"
+    - name: upload-sbom
+      image: $(params.BASE_IMAGE)
+      env:
+        - name: API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: $(params.ci-dependency-track)
+              key: token
+              optional: true
+        - name: DEPTRACK_URL
+          valueFrom:
+            secretKeyRef:
+              name: $(params.ci-dependency-track)
+              key: url
+              optional: true
+        - name: PROJECT_NAME
+          value: $(params.CODEBASE_NAME)
+        - name: PROJECT_BRANCH
+          value: $(params.CODEBASE_BRANCH)
+      script: |
+        #!/usr/bin/env sh
+        set -e
+
+        if [ -z "$DEPTRACK_URL" ]; then
+          echo "[INFO] Dependency-Track URL not configured, skipping upload"
+          exit 0
+        fi
+
+        {{- include "edp-tekton.uploadSbom" . | nindent 8 }}
 {{ end }}

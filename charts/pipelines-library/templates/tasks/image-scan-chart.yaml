@@ -12,6 +12,8 @@ spec:
     Each image gets its own engagement under the product, and each branch its own test per scanner in it.
   workspaces:
     - name: source
+  volumes:
+    {{- include "edp-tekton.imageScanVolumes" . | nindent 4 }}
   params:
     - name: IMAGE_TAG
       type: string
@@ -42,7 +44,7 @@ spec:
       default: ci-defectdojo
     - name: TRIVY_SERVER_URL
       type: string
-      description: Trivy server URL for client/server mode. If empty, runs standalone.
+      description: Trivy server URL for client/server mode. If no server answers there, Trivy runs standalone.
       default: "http://trivy-service.trivy-system:4954"
     - name: BASE_IMAGE_HELM
       type: string
@@ -139,12 +141,7 @@ spec:
           echo "[INFO] Rendering chart: ${CHART_DIR} with chart default values (no overrides)"
         fi
 
-        if ! helm template image-scan "${CHART_DIR}" ${HELM_SET_ARGS} \
-            > /workspace/rendered-manifests.yaml; then
-          echo "[WARN] Helm template failed, skipping image scan"
-          : > /workspace/images.txt
-          exit 0
-        fi
+        helm template image-scan "${CHART_DIR}" --dependency-update ${HELM_SET_ARGS} > /workspace/rendered-manifests.yaml
 
         # Read as YAML, so that text inside a ConfigMap is not searched; the pattern drops unresolved placeholders
         yq ea '[.. | .image? | select(tag == "!!str" and test("^[^\s${]+$"))] | unique | .[]' \
@@ -158,23 +155,22 @@ spec:
         echo "[INFO] Discovered images:"
         cat /workspace/images.txt
 
+    {{- include "edp-tekton.registryLoginStep" . | nindent 4 }}
+
     - name: trivy
       image: $(params.BASE_IMAGE_TRIVY)
       workingDir: $(workspaces.source.path)
       env:
         - name: TRIVY_SERVER_URL
           value: "$(params.TRIVY_SERVER_URL)"
+        {{- include "edp-tekton.scannerEnv" . | nindent 8 }}
+      volumeMounts:
+        {{- include "edp-tekton.scannerVolumeMounts" . | nindent 8 }}
       script: |
         #!/usr/bin/env sh
         {{- include "edp-tekton.imageReference" . | nindent 8 }}
 
-        SERVER_ARG=""
-        if [ -n "${TRIVY_SERVER_URL}" ]; then
-          SERVER_ARG="--server ${TRIVY_SERVER_URL}"
-          echo "[INFO] Using Trivy server: ${TRIVY_SERVER_URL}"
-        fi
-
-        FAILED=0
+        {{- include "edp-tekton.trivyServerArg" . | nindent 8 }}
 
         while IFS= read -r IMAGE; do
           IMAGE_NAME=$(image_name "${IMAGE}")
@@ -187,22 +183,22 @@ spec:
           else
             echo "[WARN] Trivy failed to scan ${IMAGE}, skipping"
             rm -f "${REPORT_FILE}"
-            FAILED=$((FAILED + 1))
+            echo "Trivy: ${IMAGE}" >> /workspace/not-scanned.txt
           fi
         done < /workspace/images.txt
-
-        echo "[INFO] Trivy scan complete. Failures: ${FAILED}"
 
     - name: grype
       image: $(params.BASE_IMAGE_GRYPE)
       workingDir: $(workspaces.source.path)
       securityContext:
         runAsUser: 0
+      env:
+        {{- include "edp-tekton.scannerEnv" . | nindent 8 }}
+      volumeMounts:
+        {{- include "edp-tekton.scannerVolumeMounts" . | nindent 8 }}
       script: |
         #!/busybox/sh
         {{- include "edp-tekton.imageReference" . | nindent 8 }}
-
-        FAILED=0
 
         while IFS= read -r IMAGE; do
           IMAGE_NAME=$(image_name "${IMAGE}")
@@ -215,11 +211,9 @@ spec:
           else
             echo "[WARN] Grype failed to scan ${IMAGE}, skipping"
             rm -f "${REPORT_FILE}"
-            FAILED=$((FAILED + 1))
+            echo "Grype: ${IMAGE}" >> /workspace/not-scanned.txt
           fi
         done < /workspace/images.txt
-
-        echo "[INFO] Grype scan complete. Failures: ${FAILED}"
 
     - name: upload-report
       image: $(params.BASE_IMAGE)
@@ -356,4 +350,6 @@ spec:
         fi
 
         printf "%s" "$SCAN_REPORT_URL" > "$(results.SCAN_REPORT_URL.path)"
+
+    {{- include "edp-tekton.notScannedStep" . | nindent 4 }}
 {{- end }}

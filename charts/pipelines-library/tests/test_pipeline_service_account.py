@@ -1,3 +1,5 @@
+import pytest
+
 from .helpers import container_env, helm_template
 
 ALL_PROVIDERS = """
@@ -54,8 +56,8 @@ def test_fixed_trigger_templates_use_scoped_service_accounts():
 
     expected = {"tekton-cd": ["clean", "deploy", "deploy-ansible-awx",
                               "deploy-diff-approve", "deploy-with-approve", "deploy-with-autotests"],
-                "tekton-security": [f"{p}-security-template" for p in PROVIDERS],
-                "tekton-unprivileged": [f"{p}-run-autotests" for p in PROVIDERS] + ["image-scan-remote"]}
+                "tekton-security": [f"{p}-security-template" for p in PROVIDERS] + ["image-scan-remote"],
+                "tekton-unprivileged": [f"{p}-run-autotests" for p in PROVIDERS]}
     for sa, templates in expected.items():
         for name in templates:
             assert pipeline_run_sa(r["triggertemplate"][name]) == sa, name
@@ -63,6 +65,31 @@ def test_fixed_trigger_templates_use_scoped_service_accounts():
     # tekton keeps only the build bookkeeping: no trigger references it directly
     for tt in r["triggertemplate"].values():
         assert pipeline_run_sa(tt) != "tekton", tt["metadata"]["name"]
+
+
+# `helm upgrade --reuse-values` keeps values that have no security.
+@pytest.mark.parametrize("values, role", [
+    ("", None),
+    ("security: null", None),
+    ("security: {roleArn: arn:aws:iam::111122223333:role/scan}", "arn:aws:iam::111122223333:role/scan"),
+])
+def test_only_the_security_account_takes_the_scan_role(values, role):
+    accounts = helm_template(ALL_PROVIDERS + values)["serviceaccount"]
+
+    roles = {name: (sa["metadata"].get("annotations") or {}).get("eks.amazonaws.com/role-arn")
+             for name, sa in accounts.items()}
+    assert roles.pop("tekton-security") == role
+    assert not any(roles.values())
+
+
+def test_the_registry_login_stays_in_the_image_scan_tasks():
+    r = helm_template(ALL_PROVIDERS)
+
+    # Tekton gives the secrets of the account to every step, cdxgen runs project code.
+    assert "secrets" not in r["serviceaccount"]["tekton-security"]
+    tasks = {name for name, task in r["task"].items() for volume in task["spec"].get("volumes", [])
+             if volume.get("secret", {}).get("secretName") == "regcred"}
+    assert tasks == {"image-scan-chart", "image-scan-remote"}
 
 
 def test_build_pipelines_are_annotated_with_tekton():

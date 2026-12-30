@@ -29,6 +29,21 @@ spec:
       default: "ghcr.io/cyclonedx/cdxgen:v11.1.10@sha256:f600e2a51c8bf1f50cca8c8dd89e838daca62e2b94b7c6caf14595451f247e7c"
   steps:
     - env:
+        - name: PROJECT_NAME
+          value: $(params.PROJECT_NAME)
+      image: $(params.BASE_IMAGE)
+      name: cdxgen
+      computeResources: {}
+      script: >
+        #!/usr/bin/env sh
+
+        set -e
+
+        /opt/cdxgen/bin/cdxgen.js --output=/workspace/bom.json --project-name=$PROJECT_NAME
+      workingDir: $(workspaces.source.path)
+    - name: upload-sbom
+      image: {{ include "edp-tekton.registry" . }}/epamedp/tekton-autotest:0.1.8
+      env:
         - name: API_TOKEN
           valueFrom:
             secretKeyRef:
@@ -41,16 +56,8 @@ spec:
               key: url
         - name: PROJECT_NAME
           value: $(params.PROJECT_NAME)
-      image: $(params.BASE_IMAGE)
-      name: cdxgen
-      computeResources: {}
-      script: >
+      script: |
         #!/usr/bin/env sh
-
         set -e
-
-        set +x
-
-        /opt/cdxgen/bin/cdxgen.js --api-key=$API_TOKEN --server-url=$DEPTRACK_URL --project-name=$PROJECT_NAME
-      workingDir: $(workspaces.source.path)
+        {{- include "edp-tekton.uploadSbom" . | nindent 8 }}
 {{ end }}

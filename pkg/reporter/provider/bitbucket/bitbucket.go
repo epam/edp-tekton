@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/go-resty/resty/v2"
@@ -15,7 +16,12 @@ import (
 	"github.com/epam/edp-tekton/pkg/reporter/provider/types"
 )
 
-const cloudAPIBaseURL = "https://api.bitbucket.org/2.0"
+const (
+	cloudAPIBaseURL = "https://api.bitbucket.org/2.0"
+
+	// maxCommentPages is 5000 comments: a page has 100.
+	maxCommentPages = 50
+)
 
 type Provider struct {
 	client *resty.Client
@@ -108,14 +114,11 @@ func (p *Provider) UpsertComment(ctx context.Context, ref types.PullRequestRef, 
 	return nil
 }
 
-// deleteStaleComments removes every marker comment except the just-created
+// deleteStaleComments removes the marker comments that findComments returns, except the just-created
 // one (keepID). Deletes are idempotent and cleanup failures are non-fatal, so
 // leftovers are swept on the next recreate pass.
 func (p *Provider) deleteStaleComments(ctx context.Context, ref types.PullRequestRef, marker string, keepID int) error {
-	ids, err := p.findComments(ctx, ref, marker, true)
-	if err != nil {
-		return err
-	}
+	ids, listErr := p.findComments(ctx, ref, marker, true)
 
 	for _, id := range ids {
 		if id == keepID {
@@ -133,7 +136,7 @@ func (p *Provider) deleteStaleComments(ctx context.Context, ref types.PullReques
 		}
 	}
 
-	return nil
+	return listErr
 }
 
 func (p *Provider) SetCommitStatus(ctx context.Context, ref types.CommitRef, status types.CommitStatus) error {
@@ -189,18 +192,19 @@ func apiState(state types.CommitState) (string, error) {
 }
 
 // findComments returns the IDs of comments carrying the marker, newest
-// updated first. With all set it walks every page so the recreate strategy
-// sweeps the full backlog (including comments accumulated under the new
-// strategy); without it the scan stops at the first match — the report
+// updated first. With all set it walks up to maxCommentPages pages so the
+// recreate strategy sweeps the backlog (including comments accumulated under
+// the new strategy); without it the scan stops at the first match — the report
 // comment is touched on every run, so the update strategy finds it on the
-// first page even in long comment threads.
+// first page even in long comment threads. A longer list gives the IDs found
+// so far together with types.ErrCommentListLimit.
 func (p *Provider) findComments(ctx context.Context, ref types.PullRequestRef, marker string, all bool) ([]int, error) {
 	path := fmt.Sprintf("/repositories/%s/pullrequests/%d/comments?pagelen=100&sort=-updated_on",
 		ref.RepoFullName, ref.Number)
 
 	var ids []int
 
-	for path != "" {
+	for range maxCommentPages {
 		var page commentsPage
 
 		resp, err := p.request(ctx).
@@ -215,13 +219,17 @@ func (p *Provider) findComments(ctx context.Context, ref types.PullRequestRef, m
 		}
 
 		for _, c := range page.Values {
-			if strings.Contains(c.Content.Raw, marker) {
+			if strings.Contains(c.Content.Raw, marker) && !slices.Contains(ids, c.ID) {
 				ids = append(ids, c.ID)
 
 				if !all {
 					return ids, nil
 				}
 			}
+		}
+
+		if page.Next == "" {
+			return ids, nil
 		}
 
 		if err := p.checkNextPage(page.Next); err != nil {
@@ -231,16 +239,12 @@ func (p *Provider) findComments(ctx context.Context, ref types.PullRequestRef, m
 		path = page.Next
 	}
 
-	return ids, nil
+	return ids, fmt.Errorf("failed to list Bitbucket comments: %w: %d pages", types.ErrCommentListLimit, maxCommentPages)
 }
 
 // checkNextPage leaves the user-info, the path and the query of the address out of the error: they can
 // hold a secret.
 func (p *Provider) checkNextPage(address string) error {
-	if address == "" {
-		return nil
-	}
-
 	api, err := url.Parse(p.client.BaseURL)
 	if err != nil {
 		return fmt.Errorf("failed to parse the Bitbucket API address: %w", err)

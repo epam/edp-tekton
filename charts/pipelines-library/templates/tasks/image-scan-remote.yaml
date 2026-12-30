@@ -12,6 +12,8 @@ spec:
     Each image gets its own engagement under the product, with a test of its own beside the tests of the CI branches.
   workspaces:
     - name: source
+  volumes:
+    {{- include "edp-tekton.imageScanVolumes" . | nindent 4 }}
   params:
     - name: IMAGE_NAMES
       type: array
@@ -33,7 +35,7 @@ spec:
       default: ci-defectdojo
     - name: TRIVY_SERVER_URL
       type: string
-      description: Trivy server URL for client/server mode. If empty, runs standalone.
+      description: Trivy server URL for client/server mode. If no server answers there, Trivy runs standalone.
       default: "http://trivy-service.trivy-system:4954"
     - name: BASE_IMAGE_TRIVY
       type: string
@@ -45,6 +47,8 @@ spec:
     - name: SCAN_REPORT_URL
       description: DefectDojo URL with the generated vulnerability scan reports
   steps:
+    {{- include "edp-tekton.registryLoginStep" . | nindent 4 }}
+
     - name: trivy
       args: ["$(params.IMAGE_NAMES[*])"]
       image: $(params.BASE_IMAGE_TRIVY)
@@ -52,17 +56,14 @@ spec:
       env:
         - name: TRIVY_SERVER_URL
           value: "$(params.TRIVY_SERVER_URL)"
+        {{- include "edp-tekton.scannerEnv" . | nindent 8 }}
+      volumeMounts:
+        {{- include "edp-tekton.scannerVolumeMounts" . | nindent 8 }}
       script: |
         #!/usr/bin/env sh
         {{- include "edp-tekton.imageReference" . | nindent 8 }}
 
-        SERVER_ARG=""
-        if [ -n "${TRIVY_SERVER_URL}" ]; then
-          SERVER_ARG="--server ${TRIVY_SERVER_URL}"
-          echo "[INFO] Using Trivy server: ${TRIVY_SERVER_URL}"
-        fi
-
-        FAILED=0
+        {{- include "edp-tekton.trivyServerArg" . | nindent 8 }}
 
         for IMAGE in "$@"; do
           IMAGE_NAME=$(image_name "${IMAGE}")
@@ -75,11 +76,9 @@ spec:
           else
             echo "[WARN] Trivy failed to scan ${IMAGE}, skipping"
             rm -f "${REPORT_FILE}"
-            FAILED=$((FAILED + 1))
+            echo "Trivy: ${IMAGE}" >> /workspace/not-scanned.txt
           fi
         done
-
-        echo "[INFO] Trivy scan complete. Failures: ${FAILED}"
 
     - name: upload-report
       args: ["$(params.IMAGE_NAMES[*])"]
@@ -186,4 +185,6 @@ spec:
         fi
 
         printf "%s" "$SCAN_REPORT_URL" > "$(results.SCAN_REPORT_URL.path)"
+
+    {{- include "edp-tekton.notScannedStep" . | nindent 4 }}
 {{- end }}

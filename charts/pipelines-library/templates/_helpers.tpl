@@ -441,10 +441,13 @@ fi
 {{- end -}}
 
 {{/*
-Input: the value caCerts of the component. Values kept by --reuse-values can have no secret.
+Input: the value caCerts of the component, or for a Task a dict with optional. Values kept by --reuse-values can have no secret.
 */}}
 {{- define "edp-tekton.caCertsVolume" -}}
 - name: ca-certs
   secret:
     secretName: {{ .secret | default "custom-ca-certificates" }}
+    {{- if .optional }}
+    optional: true
+    {{- end }}
 {{- end -}}

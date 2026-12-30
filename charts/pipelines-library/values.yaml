@@ -298,6 +298,11 @@ kaniko:
   # -- Save cert in secret "custom-ca-certificates" with key ca.crt
   customCert: false
 
+# Security scan configuration section
+security:
+  # -- AWS IAM role for the ServiceAccount tekton-security (IRSA): the image scans pull images from ECR with it. All tasks of a security scan run with this role, so it needs only the rights to pull. Format: arn:aws:iam::<AWS_ACCOUNT_ID>:role/<AWS_IAM_ROLE_NAME>
+  roleArn: ""
+
 
 # -- DEPRECATED in favor of githubAcl. Enables the upstream Tekton Triggers owners validation
 # (OWNERS file / public org members / collaborators) on pull_request events. WARNING: when enabled,

@@ -24,12 +24,6 @@
     "cloneUrl": "https://gerrit.example.com/Org/My-App.git"
   },
   {
-    "name": "The fields of 3.17 are ignored",
-    "gitServer": {"url": "https://git.example.com", "gitHost": "old.example.com", "httpsPort": 8443, "gitUser": "ci", "sshPort": 2222, "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
-    "gitUrlPath": "/Org/My-App",
-    "cloneUrl": "https://git.example.com/Org/My-App.git"
-  },
-  {
     "name": "Path without the leading slash",
     "gitServer": {"url": "https://git.example.com", "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "Org/My-App",
@@ -60,14 +54,14 @@
     "error": "has no secretRef: set spec.secretRef.name"
   },
   {
-    "name": "Only the fields of 3.17",
-    "gitServer": {"gitHost": "git.example.com", "httpsPort": 443, "gitUser": "git", "sshPort": 22, "nameSshKeySecret": "ci-git-server", "gitProvider": "gitlab"},
+    "name": "No url and no secretRef",
+    "gitServer": {"gitProvider": "gitlab"},
     "gitUrlPath": "/Org/My-App",
     "error": "has no secretRef: set spec.secretRef.name"
   },
   {
     "name": "No url",
-    "gitServer": {"gitHost": "git.example.com", "httpsPort": 443, "gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
+    "gitServer": {"gitProvider": "gitlab", "secretRef": {"name": "ci-git-server"}},
     "gitUrlPath": "/Org/My-App",
     "error": "has no url: set spec.url"
   },
